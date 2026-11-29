@@ -90,7 +90,7 @@ def test_linked_race_unifies_metadata_and_pcs_fallback(client, race_views):
     response = client.get(response.location)
     assert response.status_code == 200
     page = BeautifulSoup(response.data, 'html.parser')
-    assert 'FC Edition' in page.h2.get_text()
+    assert 'FC Edition' in page.select_one('.page-heading h1').get_text()
     assert 'CDB Nation' in page.get_text()
     assert 'CDB Class' in page.get_text()
     assert '2026-03-02' in page.get_text()
@@ -107,7 +107,7 @@ def test_cdb_only_uses_fc_layout_and_local_stage_ids(app, client, race_views):
     response = client.get('/n/race-beta/races/cdb/1')
     assert response.status_code == 200
     page = BeautifulSoup(response.data, 'html.parser')
-    assert 'race-beta' in page.h2.get_text()
+    assert 'race-beta' in page.select_one('.page-heading h1').get_text()
     assert 'FC Edition' not in page.get_text()
     assert 'PCS Finisher' not in page.get_text()
     assert 'CDB Class' in page.get_text()
@@ -167,7 +167,8 @@ def test_ambiguous_cdb_identity_is_not_merged(client, race_views):
     assert 'PCS Finisher' not in page.get_text()
     response = client.get('/n/race-alpha/races/cdb/1')
     assert response.status_code == 200
-    assert 'race-alpha' in BeautifulSoup(response.data, 'html.parser').h2.get_text()
+    page = BeautifulSoup(response.data, 'html.parser')
+    assert 'race-alpha' in page.select_one('.page-heading h1').get_text()
 
 
 def test_pcs_scope_rejects_other_editions_and_classifications():
@@ -241,7 +242,10 @@ def test_race_list_bulk_selection_and_namespace_group(app, client, race_views, m
     page = BeautifulSoup(client.get('/n/race-alpha/races').data, 'html.parser')
     form = page.select_one('#race-selection-form')
     assert form['action'] == '/n/race-alpha/races/fetch-results'
-    assert page.select_one(f'.race-select[value="{fc_id}"]').get('disabled') is None
+    assert page.select_one(f'.race-select[data-fetch-id="{fc_id}"]:not([disabled])')
+    assert page.find('button', string='Add to Data Manager group')['formaction'] == (
+        '/n/race-alpha/data-manager?object_type=race'
+    )
     assert page.select_one('#select-all-races')
     assert page.find('button', string='Fetch Race Results')['disabled'] == ''
     for namespace in namespaces:
@@ -278,7 +282,8 @@ def test_race_bulk_revalidates_edition_and_conflicts(app, client, race_views, mo
         conn.execute(text('INSERT INTO race(id,first_cycling_id) VALUES (2,:fc)'), {'fc': fc_id})
     assert client.post('/n/race-alpha/races/fetch-results', data={'race_ids': str(fc_id)}).status_code == 400
     page = BeautifulSoup(client.get('/n/race-alpha/races').data, 'html.parser')
-    assert page.select_one(f'.race-select[value="{fc_id}"]').has_attr('disabled')
+    assert not page.select_one(f'.race-select[data-fetch-id="{fc_id}"]')
+    assert page.select_one('.race-select[value="race:2"]:not([disabled])')
 
 
 def test_race_bulk_requires_download_permission(client, race_views, monkeypatch):
@@ -407,7 +412,7 @@ def test_add_pcs_task_polling_and_pcs_only_page(app, client, race_views, monkeyp
             assert result.json['status'] == 'success'
             assert result.json['race_url'] == f'/n/race-alpha/races/pcs/{slug}/2026'
             page = BeautifulSoup(client.get(result.json['race_url']).data, 'html.parser')
-            assert 'New PCS Race' in page.h2.get_text()
+            assert 'New PCS Race' in page.select_one('.page-heading h1').get_text()
             assert 'Race Id: -' in page.select_one('#race-identifiers').get_text(' ', strip=True)
             assert [tab.get_text(strip=True) for tab in page.select('#race-debug-modal [role="tab"]')] == ['PCS']
             assert not page.select('#race-debug-modal script')

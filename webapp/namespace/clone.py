@@ -21,7 +21,7 @@ from webapp.integrations.cdb.converter import convert_cdb_to_sqlite, validate_sq
 from webapp.models.ns.cdb import CDBChange, CDBChangeEvent
 from webapp.models.ns.field_configuration import FieldLevelConfiguration
 from webapp.models.ns.base import (
-    NamespaceBase, Release, ReleaseFile, RiderList, RiderListItem,
+    DataManagerGroup, DataManagerGroupItem, NamespaceBase, Release, ReleaseFile, RiderList, RiderListItem,
     StatChange, StatChangeSnapshot,
 )
 from webapp.namespace.setup import NamespaceProvisioner
@@ -129,6 +129,21 @@ def load_clone_plan(source, categories):
                                 if list_ids else [])
                 if (row['rider_list_id'], row['rider_id']) in members
             ]
+            # Clone only the workspace context associated with completed history.
+            group_by_list = {row['id']: row.get('data_manager_group_id') for row in data['rider_list']
+                             if row.get('data_manager_group_id') is not None}
+            group_ids = set(group_by_list.values())
+            data['data_manager_group'] = [
+                dict(row, status='done')
+                for row in (_rows(conn, DataManagerGroup, DataManagerGroup.id.in_(group_ids)) if group_ids else [])
+            ]
+            group_members = {(group_by_list[list_id], rider_id)
+                             for list_id, rider_id in members if list_id in group_by_list}
+            data['data_manager_group_item'] = [
+                row for row in (_rows(conn, DataManagerGroupItem, DataManagerGroupItem.group_id.in_(group_ids))
+                                if group_ids else [])
+                if (row['group_id'], row['target_id']) in group_members
+            ]
             scopes = {(row['race_result_id'], row['stat_list_id'], row['rider_id']) for row in stats}
             data['stat_change_snapshot'] = []
             for row in (_rows(conn, StatChangeSnapshot) if scopes else []):
@@ -174,7 +189,7 @@ def _copy_history(conn, plan):
     # Configuration is seeded by provisioning; replace defaults with the source's
     # effective mappings before importing the release. No schema is dropped.
     conn.execute(FieldLevelConfiguration.__table__.delete())
-    for model in (FieldLevelConfiguration, Release, RiderList, RiderListItem,
+    for model in (FieldLevelConfiguration, Release, DataManagerGroup, DataManagerGroupItem, RiderList, RiderListItem,
                   StatChange, StatChangeSnapshot, CDBChange, CDBChangeEvent):
         _insert_rows(conn, model.__table__, data[model.__tablename__])
 

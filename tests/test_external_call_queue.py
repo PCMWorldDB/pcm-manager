@@ -47,7 +47,6 @@ def test_mixed_group_and_duplicate_delivery(queue_context, monkeypatch):
     assert pcs.related_to_id is None and pcs.related_to_table is None
     assert fc.related_to_id is None and fc.related_to_table is None
     assert group.provider is None
-    assert group.sync_types == ['firstcycling.get_rider_profile', 'pcs.get_rider_profile']
     assert [task.sync_type for task in (pcs, fc)] == ['pcs.get_rider_profile', 'firstcycling.get_rider_profile']
     assert queue.execute_task(pcs.id)
     assert group.status == 'queued'
@@ -57,6 +56,48 @@ def test_mixed_group_and_duplicate_delivery(queue_context, monkeypatch):
     assert calls == [('pcs', pcs.request_url), ('firstcycling', {'rider_id': 123})]
     assert group.status == 'success' and group.synced_count == 2
     assert json.loads(pcs.result_json) == {'name': 'Rider'}
+
+
+def test_fc_rider_images_have_separate_spacing_and_cooldown(queue_context, monkeypatch):
+    calls = []
+
+    def fetch_image(params):
+        calls.append(params['rider_id'])
+        if params['rider_id'] == 123:
+            raise RetryableFetch('rate limited', delay=180, http_status=429)
+        return {'image_url': '/static/rider-images/2026/124.png'}
+
+    monkeypatch.setattr(queue, 'fetch_fc_image', fetch_image)
+    monkeypatch.setattr(queue, 'fetch_profile', lambda *args: {})
+    image_requests = [
+        dict(provider='firstcycling', endpoint='get_rider_image',
+             params={'rider_id': rider_id, 'season_year': 2026})
+        for rider_id in (123, 124, 125)
+    ]
+    group = queue.enqueue_group([*image_requests, request(), request('firstcycling')])
+    db.session.commit()
+    first, second, third, pcs, fc = tasks(group)
+    assert first.request_url == 'https://firstcycling.com/img/rider/2026/123.png'
+    assert first.max_attempts == 2
+    assert queue.execute_task(first.id)
+    assert first.status == 'retry_wait' and first.http_status == 429
+    assert not queue.execute_task(second.id)
+    assert queue._next_group_task(group.id)[0] == pcs.id
+    assert queue.execute_task(pcs.id)
+    assert queue._next_group_task(group.id)[0] == fc.id
+    assert queue.execute_task(fc.id)
+    assert calls == [123]
+
+    first.started_at -= timedelta(minutes=5)
+    first.available_at -= timedelta(minutes=5)
+    db.session.commit()
+    assert queue.execute_task(second.id)
+    assert second.status == 'success' and second.http_status == 200
+    assert json.loads(second.result_json) == {'image_url': '/static/rider-images/2026/124.png'}
+    task_id, wait = queue._next_group_task(group.id)
+    assert task_id is None and wait > 0
+    assert not queue.execute_task(third.id)
+    assert calls == [123, 124]
 
 
 def test_race_result_tasks_use_group_audit_and_do_not_apply_rider_checks(queue_context, monkeypatch):
@@ -171,14 +212,14 @@ def test_group_completion_requires_all_tasks_terminal(queue_context, states, exp
     assert group.failed_count == states.count('failed')
 
 
-def test_replacing_draft_recalculates_unique_types(queue_context):
+def test_replacing_draft_updates_tasks_and_requested_count(queue_context):
     group = queue.enqueue_group([request(), request('firstcycling'), request(slug='another-rider')], draft=True)
-    assert group.sync_types == ['firstcycling.get_rider_profile', 'pcs.get_rider_profile']
     queue.replace_draft_requests(group, [request(), request(slug='another-rider')])
-    assert group.sync_types == ['pcs.get_rider_profile']
+    assert [task.sync_type for task in tasks(group)] == ['pcs.get_rider_profile', 'pcs.get_rider_profile']
     assert group.requested_count == 2
     queue.replace_draft_requests(group, [])
-    assert group.sync_types == []
+    assert tasks(group) == []
+    assert group.requested_count == 0
 
 
 def test_legacy_pcs_task_stores_url_when_executed(queue_context, monkeypatch):

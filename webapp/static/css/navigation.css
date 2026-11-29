@@ -2,7 +2,6 @@
    for a secondary level; keep Bootstrap's existing tab behavior and markup. */
 .nav-tabs,
 .nav-pills {
-    --section-surface: #edf1f6;
     --section-text: #475569;
     --section-hover: #dfe7f0;
     --section-active: var(--brand-primary, #002352);
@@ -14,17 +13,14 @@
     gap: 0.375rem;
     width: fit-content;
     max-width: 100%;
-    padding: 0.375rem;
+    padding: 0;
     border: 0;
-    border-radius: 1rem;
-    background: var(--section-surface);
     list-style: none;
 }
 
 body.dark-mode .nav-tabs,
 body.dark-mode .nav-pills {
-    --section-surface: #202a39;
-    --section-text: #cbd5e1;
+    --section-text: var(--page-text);
     --section-hover: #334155;
     --section-active: #bcd6f7;
     --section-active-text: #102b4c;
@@ -80,8 +76,6 @@ body.dark-mode .nav-pills {
 /* Subtabs retain the same states with a quieter, more compact hierarchy. */
 :is(.nav-tabs, .nav-pills).nav-subtabs {
     gap: 0.25rem;
-    padding: 0.25rem;
-    border-radius: 0.875rem;
 }
 
 .nav-subtabs .nav-link {

@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import create_engine, text
 
 from webapp.extensions import db
+from webapp.integrations.cdb import release_changes
 from webapp.models import AuditLog, FirstCyclingRace, RaceResultMap
 from webapp.models.ns.base import NamespaceBase
 from webapp.web import routes
@@ -66,7 +67,10 @@ def test_individual_release_grouping_and_overview(app, monkeypatch):
             summary = routes._load_namespace_stats_release_summary(namespaces[0])
             assert summary['individuals_included'] == summary['stat_lists_included'] == summary['race_results_included'] == 1
             assert summary['total_edits'] == 3
-            assert routes._sync_release_stats_change_type(namespaces[0], 7, True) == 3
+            with engines[0].begin() as conn:
+                changes = release_changes.load_changes(conn, 'PCM2026', 7, draft=True)
+                assert len(changes) == 3
+                release_changes.assign_changes(conn, 7, changes, None)
             with engines[0].connect() as conn:
                 assert conn.execute(text('SELECT release_id FROM stat_changes WHERE rider_id=2')).scalar_one() is None
             with engines[1].connect() as conn:

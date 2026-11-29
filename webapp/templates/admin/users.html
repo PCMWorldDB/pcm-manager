@@ -2,17 +2,18 @@
 
 {% block title %}Admin - Users{% endblock %}
 
+{% block page_heading %}
+<h1>👥 Users</h1>
+{% if can_create_users %}
+<a href="{{ url_for('web.admin_user_create') }}" class="btn btn-success btn-sm">
+    Create User
+</a>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <div class="container mt-4">
     <div class="card mb-3">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-            <h4 class="mb-0">👥 Users</h4>
-            {% if can_create_users %}
-            <a href="{{ url_for('web.admin_user_create') }}" class="btn btn-light btn-sm">
-                Create User
-            </a>
-            {% endif %}
-        </div>
         <div class="card-body">
             <div class="table-responsive">
                 <table class="table table-hover">
@@ -86,7 +87,7 @@
     </div>
 
     <div class="card">
-        <div class="card-header bg-secondary text-white">
+        <div class="card-header">
             <h4 class="mb-0">Roles</h4>
         </div>
         <div class="card-body">

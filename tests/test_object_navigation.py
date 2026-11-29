@@ -1,6 +1,7 @@
 """Object navigation keeps dedicated pages and existing permission boundaries."""
 from uuid import uuid4
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
@@ -11,8 +12,8 @@ from webapp.web import routes
 
 
 PATHS = [
-    '/teams', '/riders', '/races', '/riders/bulk-editor',
-    '/riders/stat-edit-log', '/teams/review', '/riders/review', '/races/review',
+    '/teams', '/riders', '/races',
+    '/riders/stat-edit-log', '/review', '/teams/review', '/riders/review', '/races/review',
     '/teams/change-log', '/riders/change-log', '/races/change-log',
 ]
 
@@ -42,41 +43,51 @@ def test_object_pages_and_permissions(app, client, monkeypatch, allowed):
             session['team_panel_state_by_namespace'] = {'none': {'active_method': 'riders'}}
         for path in PATHS:
             response = client.get(path)
-            assert response.status_code == (200 if allowed else 403), path
+            legacy_url = path in ('/teams/review', '/riders/review', '/races/review') or path.endswith('/change-log')
+            expected = (302 if legacy_url else 200) if allowed else 403
+            assert response.status_code == expected, path
             if allowed:
-                assert b'>Review</a>' in response.data
+                if legacy_url:
+                    assert urlsplit(response.location).path == '/review'
+                    if path.endswith('/change-log'):
+                        page = client.get(response.location)
+                        assert page.status_code == 200
+                        assert b'Select a namespace to view change history.' in page.data
+                    continue
                 if path.endswith('/review'):
                     assert b'Select a namespace to review' in response.data
-                if path.endswith('/change-log'):
-                    assert b'Select a namespace to view change history.' in response.data
-                    if path == '/riders/change-log':
-                        markup = BeautifulSoup(response.data, 'html.parser')
-                        sections = markup.select_one('nav[aria-label="Riders sections"]')
-                        assert sections.select_one('.active').get_text(strip=True) == 'Review'
-                        assert sections.find('a', string='Change Log') is None
-                        areas = markup.select_one('nav[aria-label="Rider review areas"]')
-                        assert areas.select_one('.active').get_text(strip=True) == 'Change Log'
-                        assert areas.select_one('.active')['aria-current'] == 'page'
-                    else:
-                        assert b'class="nav-link active" href="' + path.encode() + b'">Change Log</a>' in response.data
-                if path in ['/riders/review', '/riders/change-log']:
+                if path == '/review':
                     markup = BeautifulSoup(response.data, 'html.parser')
-                    areas = markup.select_one('nav[aria-label="Rider review areas"]')
-                    assert [link.get_text(strip=True) for link in areas.select('a')] == [
-                        'Stats', 'Identity', 'Activity', 'Attributes', 'Change Log',
+                    assert markup.select_one('#sidePanel a[aria-label="Review"][aria-current="page"]')
+                    assert [link.get_text(strip=True) for link in markup.select('nav[aria-label="Review objects"] a')] == [
+                        'Rider', 'Race', 'Team',
                     ]
-                    assert areas.find('a', string='Change Log')['href'] == '/riders/change-log'
+                    areas = markup.select_one('nav[aria-label="Rider review types"]')
+                    assert [link.get_text(strip=True) for link in areas.select('a')] == [
+                        'Identity', 'Attributes', 'Stats', 'Onboarding', 'Offboarding', 'Change Log',
+                    ]
+                    assert areas.select_one('[aria-current="page"]').get_text(strip=True) == 'Stats'
         if allowed:
-            assert b'<h2 class="mb-1">Teams</h2>' in client.get('/teams').data
-            assert b'<h2 class="mb-1">Riders</h2>' in client.get('/riders').data
-            assert b'<h2 class="mb-1">Bulk Editor</h2>' in client.get('/riders/bulk-editor').data
-            assert b'<h2 class="mb-1">Races</h2>' in client.get('/races').data
+            for section in ('Teams', 'Riders', 'Races'):
+                page = client.get('/' + section.lower())
+                markup = BeautifulSoup(page.data, 'html.parser')
+                assert markup.select_one('.page-heading h1').get_text(strip=True) == section
+                assert not markup.select_one('nav.nav-tabs')
+                assert b'>Change Log</a>' not in page.data
             response = client.post('/riders', data={'action': 'apply_filters', 'q': 'Example'})
             assert response.location.endswith('/riders')
             assert client.get('/stats-editor').location.endswith('/races')
-            page = client.get('/teams').data
-            labels = [b'>Namespace</span>', b'>Teams</span>', b'>Riders</span>', b'>Races</span>', b'>Releases</span>']
-            assert [page.index(label) for label in labels] == sorted(page.index(label) for label in labels)
+            page = BeautifulSoup(client.get('/teams').data, 'html.parser')
+            sidebar = page.select_one('#sidePanel')
+            assert [label.get_text(strip=True) for label in sidebar.select('.side-panel-label')] == [
+                'Data Manager', 'Review', 'Releases', 'Teams', 'Riders', 'Races',
+                'Wiki', 'Settings', 'Account', 'Namespaces',
+            ]
+            assert sidebar.select_one('.panel-menu-divider .side-panel-label').get_text(strip=True) == 'Teams'
+        manager = client.get('/data-manager')
+        assert manager.status_code == (200 if allowed else 403)
+        if allowed:
+            assert b'aria-label="Data Manager" aria-current="page"' in manager.data
     finally:
         with app.app_context():
             db.session.delete(db.session.get(User, user_id))
@@ -92,8 +103,6 @@ def test_review_namespace_urls_do_not_fall_back(app, client, monkeypatch):
         user_id = user.id
     namespaces = [SimpleNamespace(id=index, slug=slug) for index, slug in [(123, 'alpha'), (456, 'beta')]]
     monkeypatch.setattr(routes, '_get_accessible_namespaces', lambda: namespaces)
-    monkeypatch.setattr(routes, '_load_attribute_review', lambda namespace, entity_type, include_history=False: [])
-    monkeypatch.setattr(routes, '_load_namespace_rider_stat_edits', lambda *args, **kwargs: [])
     try:
         with client.session_transaction() as session:
             session['_user_id'] = str(user_id)
@@ -101,18 +110,19 @@ def test_review_namespace_urls_do_not_fall_back(app, client, monkeypatch):
         for namespace in namespaces:
             for section in ['teams', 'riders', 'races']:
                 response = client.get(f'/n/{namespace.slug}/{section}/review')
-                assert response.status_code == 200
-                assert f'href="/n/{namespace.slug}/{section}/review"'.encode() in response.data
-                assert (b'No pending stat approvals.' if section == 'riders' else b'No pending attribute changes.') in response.data
+                assert response.status_code == 302
+                target = urlsplit(response.location)
+                assert target.path == f'/n/{namespace.slug}/review'
+                assert parse_qs(target.query) == {'object': [section[:-1]]}
                 with client.session_transaction() as session:
                     assert session['selected_namespace_id'] == namespace.id
                 response = client.get(f'/n/{namespace.slug}/{section}/change-log')
-                assert response.status_code == 200
-                assert f'href="/n/{namespace.slug}/{section}/change-log"'.encode() in response.data
-                assert b'No attribute change events recorded.' in response.data
-                for heading in [b'Occurred On', b'Attribute', b'Before', b'After', b'Source', b'Status']:
-                    assert heading in response.data
+                assert response.status_code == 302
+                target = urlsplit(response.location)
+                assert target.path == f'/n/{namespace.slug}/review'
+                assert parse_qs(target.query) == {'object': [section[:-1]], 'tab': ['change_log']}
         assert client.get('/n/missing/riders/review').status_code == 404
+        assert client.get('/n/missing/review').status_code == 404
         assert client.get('/n/missing/riders/change-log').status_code == 404
     finally:
         with app.app_context():

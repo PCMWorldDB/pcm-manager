@@ -4,6 +4,7 @@ These models define the structure of tables in each namespace database.
 Each namespace gets its own PostgreSQL database with this schema.
 """
 from sqlalchemy import Column, Integer, String, Text, Date, Boolean, ForeignKey, Float, DateTime, BigInteger, UniqueConstraint, Index, CheckConstraint
+from sqlalchemy import ForeignKeyConstraint, text
 from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import relationship
 
@@ -162,6 +163,59 @@ class ReleaseFile(NamespaceBase):
     )
 
 
+class DataManagerGroup(NamespaceBase):
+    __tablename__ = 'data_manager_group'
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False)
+    description = Column(Text)
+    object_type = Column(String(10), nullable=False)
+    status = Column(String(10), nullable=False, server_default='open')
+    created_by_id = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+    done_by_id = Column(Integer)
+    done_at = Column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("object_type IN ('rider', 'race')", name='ck_data_manager_group_type'),
+        CheckConstraint("status IN ('open', 'done')", name='ck_data_manager_group_status'),
+        UniqueConstraint('id', 'object_type', name='uq_data_manager_group_id_type'),
+        Index('ix_data_manager_group_status_type', 'status', 'object_type', 'id'),
+    )
+
+
+class DataManagerGroupItem(NamespaceBase):
+    __tablename__ = 'data_manager_group_item'
+
+    id = Column(Integer, primary_key=True)
+    group_id = Column(Integer, nullable=False)
+    object_type = Column(String(10), nullable=False)
+    target_kind = Column(String(24), nullable=False)
+    target_id = Column(Integer, nullable=False)
+    added_by_id = Column(Integer, nullable=False)
+    added_at = Column(DateTime(timezone=True), nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+
+    __table_args__ = (
+        ForeignKeyConstraint(['group_id', 'object_type'],
+                             ['data_manager_group.id', 'data_manager_group.object_type'], ondelete='CASCADE'),
+        CheckConstraint("target_id > 0 AND ((object_type = 'rider' AND target_kind = 'rider') OR "
+                        "(object_type = 'race' AND target_kind IN ('race', 'firstcycling_race')))",
+                        name='ck_data_manager_item_target'),
+        UniqueConstraint('group_id', 'target_kind', 'target_id', name='uq_data_manager_group_target'),
+    )
+
+
+class DataManagerGroupEvent(NamespaceBase):
+    __tablename__ = 'data_manager_group_event'
+
+    id = Column(Integer, primary_key=True)
+    group_id = Column(Integer, ForeignKey('data_manager_group.id', ondelete='CASCADE'), nullable=False, index=True)
+    actor_id = Column(Integer, nullable=False)
+    action = Column(String(16), nullable=False)
+    record_count = Column(Integer)
+    occurred_at = Column(DateTime(timezone=True), nullable=False, server_default=text('CURRENT_TIMESTAMP'))
+
+
 class RiderList(NamespaceBase):
     """Metadata for an ad-hoc rider stat or attribute list."""
 
@@ -170,6 +224,7 @@ class RiderList(NamespaceBase):
     id = Column(Integer, primary_key=True)
     list_name = Column(String(120), nullable=False)
     list_type = Column(String(20), nullable=False, server_default='stat')
+    data_manager_group_id = Column(Integer, ForeignKey('data_manager_group.id'), index=True)
     season_year = Column(Integer, nullable=False, index=True)
     gender = Column(String(20), nullable=False, index=True)
     created_by_id = Column(Integer, nullable=True)
@@ -208,6 +263,9 @@ def _namespace_tables():
         ReleaseFile,
         StatChange,
         StatChangeSnapshot,
+        DataManagerGroup,
+        DataManagerGroupItem,
+        DataManagerGroupEvent,
         RiderList,
         RiderListItem,
     ]

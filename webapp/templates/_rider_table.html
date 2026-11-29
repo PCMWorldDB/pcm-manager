@@ -1,0 +1,251 @@
+{% from '_stat_value.html' import stat_value_range %}
+{% from '_pending_approval.html' import pending_approval %}
+{% from '_rider_actions.html' import rider_action_forms, rider_actions with context %}
+{% set rider_scope = current_user.id ~ ':' ~ selected_namespace.id ~ (':group:' ~ group.id if data_manager_rider_table else '') %}
+{% set show_row_actions = not data_manager_rider_table and (can_select_riders or rider_fetch_methods) %}
+{% set view_switcher %}
+<div class="d-flex align-items-center gap-2" id="rider-view-switcher">
+    <label for="rider-view" class="small text-muted">View</label>
+    <button id="previous-rider-view" class="btn btn-outline-secondary btn-sm px-2" type="button" aria-label="Previous rider view">←</button>
+    <select id="rider-view" class="form-select form-select-sm">
+        {% for view, label in rider_views.items() if view != 'activity' or can_view_activity %}
+        <option value="{{ view }}" {% if rider_filters.view == view %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <button id="next-rider-view" class="btn btn-outline-secondary btn-sm px-2" type="button" aria-label="Next rider view">→</button>
+</div>
+{% endset %}
+{% set refresh_controls %}
+<div class="d-flex align-items-center gap-2">
+    <span id="rider-snapshot-updated" class="small text-muted"></span>
+    <button id="refresh-riders" class="btn btn-outline-secondary btn-sm" type="button">Refresh</button>
+</div>
+{% endset %}
+{% set result_count %}
+<span class="text-muted" id="rider-result-count" role="status">Showing <span id="rider-result-start">{{ rider_pagination.start }}</span>–<span id="rider-result-end">{{ rider_pagination.end }}</span> of <span id="rider-result-total">{{ rider_pagination.total }}</span></span>
+{% endset %}
+<div class="panel-card card">
+    <div class="card-body">
+        {% if show_row_actions %}
+        {{ rider_action_forms(selected_namespace.slug, can_select_riders, rider_fetch_methods, 'riders') }}
+        <template id="rider-row-actions-template">
+            {{ rider_actions(0, '', can_select_riders, rider_fetch_methods) }}
+        </template>
+        {% endif %}
+        <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3" id="rider-table-toolbar">
+            {% if data_manager_rider_table %}
+            <h5 class="mb-0" id="rider-table-title">Riders ({{ rider_pagination.total }})</h5>
+            {% else %}
+            {{ view_switcher }}
+            {% endif %}
+            <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
+                {% if data_manager_rider_table %}{{ result_count }}{% endif %}
+                <label for="per_page" class="small text-muted">Rows per page</label>
+                <select id="per_page" name="per_page"{% if not data_manager_rider_table %} form="riders-filters-form"{% endif %} class="form-select form-select-sm" aria-label="Maximum rows per page">
+                    {% for option in per_page_options %}
+                    <option value="{{ option }}" {% if rider_pagination.per_page == option %}selected{% endif %}>{{ option }}</option>
+                    {% endfor %}
+                </select>
+                {% if can_select_riders and (not data_manager_rider_table or batch_types or methods) %}
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions &gt;</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        {% include rider_actions_template %}
+                    </ul>
+                </div>
+                {% endif %}
+                {% if not data_manager_rider_table %}{{ refresh_controls }}{% endif %}
+            </div>
+        </div>
+
+        {% if data_manager_rider_table %}
+        <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+            {{ view_switcher }}
+            <div class="ms-auto">{{ refresh_controls }}</div>
+        </div>
+        {% elif not can_select_riders %}
+        <div class="mb-3 text-end">{{ result_count }}</div>
+        {% endif %}
+
+        {% if can_select_riders %}
+        <form method="post" id="rider-selection-form"
+              data-storage-key="riders-selection:{{ rider_scope }}"
+              data-limit="{{ rider_selection_limit }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="rider_ids">
+            {% if data_manager_rider_table %}<input type="hidden" name="request_key" value="{{ request_key }}">{% endif %}
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+                <span class="small text-muted" role="status"><span id="rider-selection-count">0</span> selected · maximum {{ rider_selection_limit }}</span>
+                <button class="btn btn-outline-secondary btn-sm" type="button" id="clear-rider-selection" disabled>Deselect all</button>
+                {% if data_manager_rider_table and can_manage %}
+                <button class="btn btn-danger btn-sm ms-auto" type="submit" form="rider-selection-form" name="action" value="remove" disabled>Remove selected</button>
+                {% endif %}
+                {% if not data_manager_rider_table %}
+                <div class="ms-auto text-end">{{ result_count }}</div>
+                {% endif %}
+            </div>
+        {% endif %}
+        <p id="rider-snapshot-error" class="text-danger" role="alert" hidden></p>
+        <div class="table-wrapper riders-table-wrapper">
+            <table class="table table-sm table-hover align-middle mb-0 riders-table{% if not data_manager_rider_table %} rider-search-table{% endif %}{% if rider_filters.view == 'attributes' %} riders-table-attributes{% endif %}">
+                <colgroup>
+                    {% if can_select_riders %}<col class="col-select">{% endif %}
+                    <col class="col-rider">
+                    <col class="col-team">
+                    <col class="col-country">
+                    {% if rider_filters.view == 'stats' %}
+                    {% for stat in stat_fields %}<col class="col-stat">{% endfor %}
+                    {% elif rider_filters.view == 'attributes' %}
+                    <col><col><col>
+                    {% else %}
+                    <col><col><col><col><col>
+                    {% endif %}
+                    {% if show_row_actions %}<col class="col-rider-actions">{% endif %}
+                </colgroup>
+                <thead>
+                    <tr>
+                        {% if can_select_riders %}
+                        <th scope="col">
+                            {% if data_manager_rider_table %}<input class="form-check-input" type="checkbox" id="group-select-all-riders" aria-label="Select riders in this group (up to {{ rider_selection_limit }})">
+                            {% else %}<span class="visually-hidden">Select</span>{% endif %}
+                        </th>
+                        {% endif %}
+                        <th>Name</th>
+                        <th>Team</th>
+                        <th>Country</th>
+                        {% if rider_filters.view == 'stats' %}
+                        {% for stat in stat_fields %}<th class="col-stat">{{ stat|upper }}</th>{% endfor %}
+                        {% elif rider_filters.view == 'activity' %}
+                        <th>Last Race</th><th>Race Date</th><th>Days Since Race</th><th>Last Checked</th><th>Check Status</th>
+                        {% elif rider_filters.view == 'identity' %}
+                        <th>PCS</th><th>Identity ID</th><th>FirstCycling ID</th><th>DOB</th><th>Flags</th>
+                        {% else %}
+                        <th>Birth Date</th><th>Height</th><th>Weight</th>
+                        {% endif %}
+                        {% if show_row_actions %}<th scope="col">Actions</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rider in riders %}
+                    <tr>
+                        {% if can_select_riders %}
+                        <td class="rider-selection-cell">
+                            <input class="form-check-input rider-select" type="checkbox" value="{{ rider.rider_id }}"
+                                   aria-label="Select {{ rider.name or ('Rider #' ~ rider.rider_id) }}"
+                                   {% if (rider.is_deleted and not data_manager_rider_table) or rider.rider_id <= 0 %}disabled{% endif %}>
+                        </td>
+                        {% endif %}
+                        <td class="text-truncate-cell{% if rider.has_pending_attribute_changes %} has-pending-attributes{% endif %}">
+                            {% if data_manager_rider_table and rider.is_deleted %}
+                            {{ rider.name or ('Rider #' ~ rider.rider_id) }} <span class="text-muted">(unavailable)</span>
+                            {% else %}
+                            <a href="{{ url_for('web.rider_detail', rider_id=rider.rider_id) }}">
+                                {{ rider.name or ('Rider #' ~ rider.rider_id) }}
+                            </a>
+                            {% if rider.has_pending_attribute_changes %}
+                            {{ pending_approval('Attributes pending approval', 'This rider has attribute changes awaiting approval.', url_for('web.rider_detail', rider_id=rider.rider_id) ~ '#rider-attribute-approvals') }}
+                            {% endif %}
+                            {% endif %}
+                        </td>
+                        <td class="text-truncate-cell">
+                            {% if rider.team_id %}
+                            <a href="{{ url_for('web.team_detail', team_id=rider.team_id) }}">
+                                {{ rider.team_name or ('Team #' ~ rider.team_id) }}
+                            </a>
+                            {% else %}
+                            {{ rider.team_name or '-' }}
+                            {% endif %}
+                        </td>
+                        <td>{{ rider.nation_name or '-' }}</td>
+                        {% if rider_filters.view == 'stats' %}
+                        {% for stat in stat_fields %}
+                        {% set value = rider_stats_map[rider.rider_id][stat] %}
+                        <td class="rider-stat stat-value {{ stat_value_range(value) }}">{{ value if value is not none else '-' }}</td>
+                        {% endfor %}
+                        {% elif rider_filters.view == 'activity' %}
+                        <td>{{ rider.latest_race_name or '-' }}</td>
+                        <td>{{ rider.latest_result_date or '-' }}</td>
+                        <td>{{ rider.days_since_last_race if rider.days_since_last_race is not none else '-' }}</td>
+                        <td>{{ rider.latest_check_at|activity_datetime if rider.latest_check_at else '-' }}</td>
+                        <td>{{ rider.latest_check_status|activity_check_status if rider.latest_check_status else ('History unavailable' if rider.activity_available == false else 'Awaiting check' if rider.monitor_id else 'Not monitored') }}</td>
+                        {% elif rider_filters.view == 'identity' %}
+                        <td class="text-truncate-cell">{% if rider.pcs_slug and rider.pcs_slug != '0' %}<a href="https://www.procyclingstats.com/rider/{{ rider.pcs_slug|urlencode }}" target="_blank" rel="noopener noreferrer">{{ rider.pcs_slug }}</a>{% else %}-{% endif %}</td>
+                        <td>{{ 'Mapping conflict' if rider.mapping_conflict else (rider.identity_id or '-') }}</td>
+                        <td>{% if rider.first_cycling_id %}<a href="https://firstcycling.com/rider.php?r={{ rider.first_cycling_id }}" target="_blank" rel="noopener noreferrer">{{ rider.first_cycling_id }}</a>{% else %}-{% endif %}</td>
+                        <td>{{ rider.birth_date_display or '-' }}</td>
+                        <td>
+                            {% set status = 'override' if rider.pcs_identity_verified_override else rider.pcs_identity_status %}
+                            {% set symbols = {'verified': '🟢', 'review': '🟡', 'failed': '🔴', 'unknown': '🔴', 'override': '🟢'} %}
+                            <span class="rider-flag" data-bs-toggle="tooltip" role="img" aria-label="{{ identity_filter_options.get(status, identity_filter_options.unknown) }}" title="{{ identity_filter_options.get(status, identity_filter_options.unknown) }}" tabindex="0">{{ symbols.get(status, '🔴') }}</span>
+                            {% if not rider.first_cycling_id %}<span class="rider-flag" data-bs-toggle="tooltip" role="img" aria-label="Missing FirstCycling ID" title="Missing FirstCycling ID" tabindex="0">🔴</span>{% endif %}
+                        </td>
+                        {% else %}
+                        <td>{{ rider.birth_date_display or '-' }}</td>
+                        <td>{{ (rider.size_cm ~ ' cm') if rider.size_cm is not none else '-' }}</td>
+                        <td>{{ (rider.weight_kg ~ ' kg') if rider.weight_kg is not none else '-' }}</td>
+                        {% endif %}
+                        {% if show_row_actions %}
+                        <td class="align-top rider-row-actions">
+                            {% if rider.rider_id > 0 and not rider.is_deleted %}
+                            {{ rider_actions(rider.rider_id, rider.name, can_select_riders,
+                                             rider_available_fetch_methods(rider, rider_fetch_methods),
+                                             url_for('web.fetch_rider_data', namespace_slug=selected_namespace.slug, rider_id=rider.rider_id)) }}
+                            {% endif %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if can_select_riders %}
+        </form>
+        <script defer src="{{ url_for('static', filename='js/rider_drag_selection.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-riders-drag-3') }}"></script>
+        {% endif %}
+
+        <nav class="mt-3" aria-label="Rider result pages" id="rider-pagination">
+            {% if not data_manager_rider_table %}
+            <ul class="pagination mb-0 flex-wrap">
+                <li class="page-item {% if not rider_pagination.has_prev %}disabled{% endif %}">
+                    <form method="post" action="{{ url_for('web.riders' if active_method == 'riders' else 'web.teams') }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="set_page">
+                        <input type="hidden" name="method" value="riders">
+                        <input type="hidden" name="page" value="{{ rider_pagination.prev_page }}">
+                        <button class="page-link" type="submit" {% if not rider_pagination.has_prev %}disabled{% endif %}>Previous</button>
+                    </form>
+                </li>
+                {% for page_number in range(1, rider_pagination.total_pages + 1) %}
+                    {% if page_number == 1 or page_number == rider_pagination.total_pages or (page_number >= rider_pagination.page - 2 and page_number <= rider_pagination.page + 2) %}
+                    <li class="page-item {% if page_number == rider_pagination.page %}active{% endif %}">
+                        <form method="post" action="{{ url_for('web.riders' if active_method == 'riders' else 'web.teams') }}" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="action" value="set_page">
+                            <input type="hidden" name="method" value="riders">
+                            <input type="hidden" name="page" value="{{ page_number }}">
+                            <button class="page-link" type="submit">{{ page_number }}</button>
+                        </form>
+                    </li>
+                    {% elif page_number == rider_pagination.page - 3 or page_number == rider_pagination.page + 3 %}
+                    <li class="page-item disabled"><span class="page-link">...</span></li>
+                    {% endif %}
+                {% endfor %}
+                <li class="page-item {% if not rider_pagination.has_next %}disabled{% endif %}">
+                    <form method="post" action="{{ url_for('web.riders' if active_method == 'riders' else 'web.teams') }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="set_page">
+                        <input type="hidden" name="method" value="riders">
+                        <input type="hidden" name="page" value="{{ rider_pagination.next_page }}">
+                        <button class="page-link" type="submit" {% if not rider_pagination.has_next %}disabled{% endif %}>Next</button>
+                    </form>
+                </li>
+            </ul>
+            {% endif %}
+        </nav>
+        <p id="riders-empty" class="text-muted mb-0" {% if riders %}hidden{% endif %}>{{ 'This group has no riders.' if data_manager_rider_table else 'No riders found for the selected filters.' }}</p>
+        <script id="rider-snapshot" type="application/json">{{ rider_snapshot|tojson }}</script>
+        {% set snapshot_url = url_for('web.data_manager_group', group_id=group.id, snapshot=1) if data_manager_rider_table else url_for('web.rider_snapshot', namespace_slug=selected_namespace.slug) %}
+        <script id="rider-table-config" type="application/json">{{ {'state': rider_filters, 'stats': stat_fields, 'identityLabels': identity_filter_options, 'namespaceId': selected_namespace.id, 'storageKey': 'riders-table:' ~ rider_scope, 'snapshotUrl': snapshot_url, 'groupTable': data_manager_rider_table|default(false)}|tojson }}</script>
+        <script defer src="{{ url_for('static', filename='js/rider_table.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-riders-table-4') }}"></script>
+    </div>
+</div>

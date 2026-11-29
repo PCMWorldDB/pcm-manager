@@ -1,0 +1,2250 @@
+{
+  "version": 1,
+  "generated_at_utc": "2026-05-19T17:55:22.757946+00:00",
+  "races": [
+    {
+      "race_id": 1,
+      "race_name": "Petronas Le Tour de Langkawi",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-langkawi/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=128&k=start"
+    },
+    {
+      "race_id": 2,
+      "race_name": "Kuurne - Brussel - Kuurne",
+      "pcs_url_template": "https://www.procyclingstats.com/race/kuurne-brussel-kuurne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=84&k=start"
+    },
+    {
+      "race_id": 4,
+      "race_name": "Paris-Roubaix",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-roubaix/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8&k=start"
+    },
+    {
+      "race_id": 5,
+      "race_name": "Tour de Suisse",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-suisse/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=16&k=start"
+    },
+    {
+      "race_id": 6,
+      "race_name": "Coppa Bernocchi - GP Banco BPM",
+      "pcs_url_template": "https://www.procyclingstats.com/race/coppa-bernocchi/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=196&k=start"
+    },
+    {
+      "race_id": 8,
+      "race_name": "Tour de l'Ain",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-l-ain/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=63&k=start"
+    },
+    {
+      "race_id": 11,
+      "race_name": "Ronde van Vlaanderen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ronde-van-vlaanderen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=5&k=start"
+    },
+    {
+      "race_id": 12,
+      "race_name": "Itzulia Basque Country",
+      "pcs_url_template": "https://www.procyclingstats.com/race/itzulia-basque-country/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=6&k=start"
+    },
+    {
+      "race_id": 13,
+      "race_name": "In Flanders Fields - From Middelkerke to Wevelgem",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gent-wevelgem/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7&k=start"
+    },
+    {
+      "race_id": 14,
+      "race_name": "Midden-Brabant Poort Omloop",
+      "pcs_url_template": "https://www.procyclingstats.com/race/midden-brabant-poort-omloop/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=2088&k=start"
+    },
+    {
+      "race_id": 15,
+      "race_name": "La Flèche Wallonne",
+      "pcs_url_template": "https://www.procyclingstats.com/race/la-fleche-wallone/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=10&k=start"
+    },
+    {
+      "race_id": 18,
+      "race_name": "La Vuelta Ciclista a España",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-a-espana/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=23&k=start"
+    },
+    {
+      "race_id": 19,
+      "race_name": "Tour de Romandie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-romandie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=12&k=start"
+    },
+    {
+      "race_id": 24,
+      "race_name": "Omloop Nieuwsblad",
+      "pcs_url_template": "https://www.procyclingstats.com/race/omloop-het-nieuwsblad/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=53&k=start"
+    },
+    {
+      "race_id": 25,
+      "race_name": "Tour de France",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-france/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=17&k=start"
+    },
+    {
+      "race_id": 26,
+      "race_name": "ADAC Cyclassics",
+      "pcs_url_template": "https://www.procyclingstats.com/race/cyclassics-hamburg/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20&k=start"
+    },
+    {
+      "race_id": 27,
+      "race_name": "Tour des Alpes-Maritimes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-des-alpes-maritimes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=111&k=start"
+    },
+    {
+      "race_id": 28,
+      "race_name": "Bretagne Classic - CIC",
+      "pcs_url_template": "https://www.procyclingstats.com/race/bretagne-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22&k=start"
+    },
+    {
+      "race_id": 29,
+      "race_name": "Copenhagen Sprint",
+      "pcs_url_template": "https://www.procyclingstats.com/race/copenhagen-sprint/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24060&k=start"
+    },
+    {
+      "race_id": 31,
+      "race_name": "Tour du Finistère Pays de Quimper",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-finistere/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=147&k=start"
+    },
+    {
+      "race_id": 32,
+      "race_name": "Tro-Bro Léon",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tro-bro-leon/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=148&k=start"
+    },
+    {
+      "race_id": 36,
+      "race_name": "Clásica de Ordizia - Ordiziako Klasikoa",
+      "pcs_url_template": "https://www.procyclingstats.com/race/prueba-villafranca/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=207&k=start"
+    },
+    {
+      "race_id": 38,
+      "race_name": "Vuelta a Burgos",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-a-burgos/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=192&k=start"
+    },
+    {
+      "race_id": 39,
+      "race_name": "E3 Saxo Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/e3-harelbeke/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=47&k=start"
+    },
+    {
+      "race_id": 40,
+      "race_name": "Tour of Oman",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-oman/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=57&k=start"
+    },
+    {
+      "race_id": 43,
+      "race_name": "Strade Bianche",
+      "pcs_url_template": "https://www.procyclingstats.com/race/strade-bianche/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=54&k=start"
+    },
+    {
+      "race_id": 44,
+      "race_name": "Eschborn-Frankfurt",
+      "pcs_url_template": "https://www.procyclingstats.com/race/eschborn-frankfurt/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=35&k=start"
+    },
+    {
+      "race_id": 49,
+      "race_name": "Donostia San Sebastian Klasikoa",
+      "pcs_url_template": "https://www.procyclingstats.com/race/donostia-san-sebastian-klasikoa/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18&k=start"
+    },
+    {
+      "race_id": 63,
+      "race_name": "Volta ao Algarve em Bicicleta",
+      "pcs_url_template": "https://www.procyclingstats.com/race/volta-ao-algarve/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=107&k=start"
+    },
+    {
+      "race_id": 66,
+      "race_name": "Ename Samyn Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-samyn/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=116&k=start"
+    },
+    {
+      "race_id": 68,
+      "race_name": "Settimana Internazionale Coppi e Bartali",
+      "pcs_url_template": "https://www.procyclingstats.com/race/settimana-internazionale-coppi-e-bartali/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=114&k=start"
+    },
+    {
+      "race_id": 69,
+      "race_name": "Région Pays de la Loire Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/region-pays-de-la-loire/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=217&k=start"
+    },
+    {
+      "race_id": 72,
+      "race_name": "Grand Prix de Denain - Porte du Hainaut",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-denain/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=146&k=start"
+    },
+    {
+      "race_id": 74,
+      "race_name": "Tour Auvergne - Rhône-Alpes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-auvergne-rhone-alpes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=15&k=start"
+    },
+    {
+      "race_id": 77,
+      "race_name": "Milano-Sanremo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/milano-sanremo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=4&k=start"
+    },
+    {
+      "race_id": 78,
+      "race_name": "Clasica Castilla y Leon",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-a-castilla-y-leon/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=85&k=start"
+    },
+    {
+      "race_id": 83,
+      "race_name": "ZLM Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/zlm-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=213&k=start"
+    },
+    {
+      "race_id": 84,
+      "race_name": "Eneco Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-holland/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24921&k=start"
+    },
+    {
+      "race_id": 85,
+      "race_name": "Tour of Austria",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-austria/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=38&k=start"
+    },
+    {
+      "race_id": 87,
+      "race_name": "Liège-Bastogne-Liège",
+      "pcs_url_template": "https://www.procyclingstats.com/race/liege-bastogne-liege/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=11&k=start"
+    },
+    {
+      "race_id": 91,
+      "race_name": "Volta Ciclista a Catalunya",
+      "pcs_url_template": "https://www.procyclingstats.com/race/volta-a-catalunya/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=14&k=start"
+    },
+    {
+      "race_id": 92,
+      "race_name": "Paris - Tours Elite",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-tours/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=28&k=start"
+    },
+    {
+      "race_id": 93,
+      "race_name": "Renewi Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/renewi-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=21&k=start"
+    },
+    {
+      "race_id": 96,
+      "race_name": "Tour du Limousin-Périgord - Nouvelle Aquitaine",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-limousin/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=191&k=start"
+    },
+    {
+      "race_id": 98,
+      "race_name": "Faun-Ardèche Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/faun-ardeche-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=121&k=start"
+    },
+    {
+      "race_id": 99,
+      "race_name": "Faun Drôme Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/la-drome-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=432&k=start"
+    },
+    {
+      "race_id": 100,
+      "race_name": "Grand Prix d'Isbergues - Pas de Calais",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-d-isbergues/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=171&k=start"
+    },
+    {
+      "race_id": 102,
+      "race_name": "Circuit Franco-Belge",
+      "pcs_url_template": "https://www.procyclingstats.com/race/circuit-franco-belge/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=231&k=start"
+    },
+    {
+      "race_id": 104,
+      "race_name": "GP Gippingen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-du-canton-d-argovie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=199&k=start"
+    },
+    {
+      "race_id": 105,
+      "race_name": "Classique Dunkerque / Grand prix des Hauts de France",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classique-dunkerque/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24917&k=start"
+    },
+    {
+      "race_id": 106,
+      "race_name": "4 Jours de Dunkerque / Grand Prix des Hauts de France",
+      "pcs_url_template": "https://www.procyclingstats.com/race/4-jours-de-dunkerque/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=175&k=start"
+    },
+    {
+      "race_id": 128,
+      "race_name": "Clasica de Almeria",
+      "pcs_url_template": "https://www.procyclingstats.com/race/clasica-de-almeria/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=129&k=start"
+    },
+    {
+      "race_id": 129,
+      "race_name": "Classic Var",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classic-var/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=21999&k=start"
+    },
+    {
+      "race_id": 133,
+      "race_name": "Paris-Nice",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-nice/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=2&k=start"
+    },
+    {
+      "race_id": 135,
+      "race_name": "Giro d'Italia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-d-italia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=13&k=start"
+    },
+    {
+      "race_id": 139,
+      "race_name": "Tirreno-Adriatico",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tirreno-adriatico/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=3&k=start"
+    },
+    {
+      "race_id": 145,
+      "race_name": "Scheldeprijs",
+      "pcs_url_template": "https://www.procyclingstats.com/race/scheldeprijs/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=56&k=start"
+    },
+    {
+      "race_id": 149,
+      "race_name": "Lotto Grand Prix de Wallonie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-wallonie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=93&k=start"
+    },
+    {
+      "race_id": 153,
+      "race_name": "Tre Valli Varesine",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tre-valli-varesine/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=190&k=start"
+    },
+    {
+      "race_id": 159,
+      "race_name": "Brussels Cycling Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/brussels-cycling-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=64&k=start"
+    },
+    {
+      "race_id": 160,
+      "race_name": "GP de Fourmies / La Voix du Nord",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-fourmies/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=92&k=start"
+    },
+    {
+      "race_id": 163,
+      "race_name": "Milano - Torino",
+      "pcs_url_template": "https://www.procyclingstats.com/race/milano-torino/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=89&k=start"
+    },
+    {
+      "race_id": 165,
+      "race_name": "Gran Piemonte",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gran-piemonte/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=61&k=start"
+    },
+    {
+      "race_id": 166,
+      "race_name": "PostNord Tour of Denmark",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-denmark/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=32&k=start"
+    },
+    {
+      "race_id": 167,
+      "race_name": "Volta a Portugal em Bicicleta",
+      "pcs_url_template": "https://www.procyclingstats.com/race/volta-a-portugal/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=197&k=start"
+    },
+    {
+      "race_id": 169,
+      "race_name": "Giro dell'Emilia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-dell-emilia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9909&k=start"
+    },
+    {
+      "race_id": 172,
+      "race_name": "Il Lombardia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/il-lombardia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24&k=start"
+    },
+    {
+      "race_id": 173,
+      "race_name": "Amstel Gold Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/amstel-gold-race/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9&k=start"
+    },
+    {
+      "race_id": 179,
+      "race_name": "Giro della Toscana - Memorial Alfredo Martini",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-di-toscana/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=4025&k=start"
+    },
+    {
+      "race_id": 183,
+      "race_name": "Tour of Slovenia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-slovenia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=211&k=start"
+    },
+    {
+      "race_id": 184,
+      "race_name": "GP Kranj",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-kranj/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=209&k=start"
+    },
+    {
+      "race_id": 186,
+      "race_name": "Tour of Magnificent Qinghai",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-magnificent-qinghai/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=127&k=start"
+    },
+    {
+      "race_id": 189,
+      "race_name": "Sparkassen Münsterland Giro",
+      "pcs_url_template": "https://www.procyclingstats.com/race/munsterland-giro/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=158&k=start"
+    },
+    {
+      "race_id": 190,
+      "race_name": "Lloyds Tour of Britain",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-britain/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=45&k=start"
+    },
+    {
+      "race_id": 191,
+      "race_name": "Chrono des Nations",
+      "pcs_url_template": "https://www.procyclingstats.com/race/chrono-des-nations/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9911&k=start"
+    },
+    {
+      "race_id": 192,
+      "race_name": "Utsunomiya Japan Cup Road Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/japan-cup/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=95&k=start"
+    },
+    {
+      "race_id": 193,
+      "race_name": "Tour de Vendée",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-vendee/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=94&k=start"
+    },
+    {
+      "race_id": 200,
+      "race_name": "Peace Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/course-de-la-paix-u23/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=14005&k=start"
+    },
+    {
+      "race_id": 202,
+      "race_name": "Ronde de l'Isard",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ronde-de-l-isard/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=241&k=start"
+    },
+    {
+      "race_id": 203,
+      "race_name": "Liège-Bastogne-Liège U23",
+      "pcs_url_template": "https://www.procyclingstats.com/race/liege-bastogne-liege-u23/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=42&k=start"
+    },
+    {
+      "race_id": 204,
+      "race_name": "Tintrio - Omloop van het Waasland",
+      "pcs_url_template": "https://www.procyclingstats.com/race/omloop-van-het-waasland/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=286&k=start"
+    },
+    {
+      "race_id": 205,
+      "race_name": "Tour de l'Avenir",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-l-avenir/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=44&k=start"
+    },
+    {
+      "race_id": 207,
+      "race_name": "Mur de Huy Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/mur-de-huy-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=28080&k=start"
+    },
+    {
+      "race_id": 208,
+      "race_name": "Grand Prix Alaiye",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-alaiye1/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27612&k=start"
+    },
+    {
+      "race_id": 210,
+      "race_name": "Giro Ciclistico della Valle d'Aosta - Mont Blanc",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-ciclistico-della-valle-d-aosta-mont-blanc/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=229&k=start"
+    },
+    {
+      "race_id": 214,
+      "race_name": "Flandrien 0.0 Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-impanis-van-petegem/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=168&k=start"
+    },
+    {
+      "race_id": 216,
+      "race_name": "Il Lombardia Under 23",
+      "pcs_url_template": "https://www.procyclingstats.com/race/piccolo-giro-di-lombardia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=390&k=start"
+    },
+    {
+      "race_id": 219,
+      "race_name": "Philadelphia Cycling Class p/b AmeriGas",
+      "pcs_url_template": "https://www.procyclingstats.com/race/philadelphia-international-championship/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=265&k=start"
+    },
+    {
+      "race_id": 220,
+      "race_name": "Circuito de Getxo - Memorial Hermanos Otxoa",
+      "pcs_url_template": "https://www.procyclingstats.com/race/circuito-de-getxo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=202&k=start"
+    },
+    {
+      "race_id": 236,
+      "race_name": "Lotto Circuit de Wallonie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/circuit-de-wallonie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=537&k=start"
+    },
+    {
+      "race_id": 237,
+      "race_name": "Alpes Isère Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/rhone-alpes-isere-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=315&k=start"
+    },
+    {
+      "race_id": 238,
+      "race_name": "Metec Olympia's Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/olympias-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=340&k=start"
+    },
+    {
+      "race_id": 239,
+      "race_name": "Giro Ciclistico della Città Metropolitana di Reggio Calabria",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-di-reggio-calabria/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=108&k=start"
+    },
+    {
+      "race_id": 240,
+      "race_name": "Trofeo Tessile & Moda - Valdengo Oropa",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-baracchi/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27048&k=start"
+    },
+    {
+      "race_id": 242,
+      "race_name": "Boucles de la Mayenne - Crédit Mutuel",
+      "pcs_url_template": "https://www.procyclingstats.com/race/boucles-de-la-mayenne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=343&k=start"
+    },
+    {
+      "race_id": 243,
+      "race_name": "Flèche Ardennaise",
+      "pcs_url_template": "https://www.procyclingstats.com/race/fleche-ardennaise/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=554&k=start"
+    },
+    {
+      "race_id": 244,
+      "race_name": "Czech Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/czech-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=15209&k=start"
+    },
+    {
+      "race_id": 252,
+      "race_name": "Tour de la Provence",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-cycliste-international-la-provence/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=4396&k=start"
+    },
+    {
+      "race_id": 254,
+      "race_name": "Bredene Koksijde Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/bredene-koksijde-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=123&k=start"
+    },
+    {
+      "race_id": 255,
+      "race_name": "Classic Loire Atlantique",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classic-loire-atlantique/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=124&k=start"
+    },
+    {
+      "race_id": 260,
+      "race_name": "Tour of Norway",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-norway/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=71&k=start"
+    },
+    {
+      "race_id": 261,
+      "race_name": "Grand Prix du Morbihan",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-plumelec/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=180&k=start"
+    },
+    {
+      "race_id": 262,
+      "race_name": "Boucles de l'Aulne - Châteaulin",
+      "pcs_url_template": "https://www.procyclingstats.com/race/boucles-de-l-aulne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=182&k=start"
+    },
+    {
+      "race_id": 273,
+      "race_name": "Binche - Chimay - Binche / Mémorial Frank Vandenbroucke",
+      "pcs_url_template": "https://www.procyclingstats.com/race/memorial-frank-vandenbroucke/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=159&k=start"
+    },
+    {
+      "race_id": 279,
+      "race_name": "Paris - Troyes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-troyes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=285&k=start"
+    },
+    {
+      "race_id": 280,
+      "race_name": "In Flanders Fields - In Ieper/Kattekoers",
+      "pcs_url_template": "https://www.procyclingstats.com/race/kattekoers/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=3999&k=start"
+    },
+    {
+      "race_id": 281,
+      "race_name": "Istrian Spring Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/istrian-spring-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=276&k=start"
+    },
+    {
+      "race_id": 282,
+      "race_name": "Gran Premio New York City",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gran-premio-new-york-city/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22007&k=start"
+    },
+    {
+      "race_id": 283,
+      "race_name": "Volta ao Alentejo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/volta-ao-alentejo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=288&k=start"
+    },
+    {
+      "race_id": 286,
+      "race_name": "Circuit des Ardennes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/circuit-des-ardennes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=293&k=start"
+    },
+    {
+      "race_id": 293,
+      "race_name": "Etoile de Bessèges - Tour du Gard",
+      "pcs_url_template": "https://www.procyclingstats.com/race/etoile-de-besseges/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=106&k=start"
+    },
+    {
+      "race_id": 294,
+      "race_name": "Santos Tour Down Under",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-down-under/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9080&k=start"
+    },
+    {
+      "race_id": 296,
+      "race_name": "Arctic Race of Norway",
+      "pcs_url_template": "https://www.procyclingstats.com/race/arctic-race-of-norway/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=259&k=start"
+    },
+    {
+      "race_id": 297,
+      "race_name": "UAE Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/uae-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9800&k=start"
+    },
+    {
+      "race_id": 298,
+      "race_name": "AlUla Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/alula-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=868&k=start"
+    },
+    {
+      "race_id": 302,
+      "race_name": "Grand Prix Cycliste de Marseille La Marseillaise",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-d-ouverture/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=97&k=start"
+    },
+    {
+      "race_id": 304,
+      "race_name": "Vuelta a Andalucía Ruta Ciclista del Sol",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ruta-del-sol/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=110&k=start"
+    },
+    {
+      "race_id": 305,
+      "race_name": "Trofeo Laigueglia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-laigueglia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=112&k=start"
+    },
+    {
+      "race_id": 309,
+      "race_name": "Volta Comunitat Valenciana",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-a-la-comunidad-valenciana/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=319&k=start"
+    },
+    {
+      "race_id": 311,
+      "race_name": "Vuelta a la Región de Murcia “Costa Cálida”",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-ciclista-a-la-region-de-murcia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=74&k=start"
+    },
+    {
+      "race_id": 312,
+      "race_name": "Giro della Romagna",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-di-romagna/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=163&k=start"
+    },
+    {
+      "race_id": 314,
+      "race_name": "Danilith Nokere Koerse",
+      "pcs_url_template": "https://www.procyclingstats.com/race/nokere-koerse-mj/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=122&k=start"
+    },
+    {
+      "race_id": 316,
+      "race_name": "Cholet Agglo Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/cholet-pays-de-loire/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=125&k=start"
+    },
+    {
+      "race_id": 317,
+      "race_name": "Dwars door Vlaanderen - A travers la Flandre",
+      "pcs_url_template": "https://www.procyclingstats.com/race/dwars-door-vlaanderen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=75&k=start"
+    },
+    {
+      "race_id": 318,
+      "race_name": "De Brabantse Pijl - La Flèche Brabançonne",
+      "pcs_url_template": "https://www.procyclingstats.com/race/brabantse-pijl/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=77&k=start"
+    },
+    {
+      "race_id": 319,
+      "race_name": "Ronde Van Brugge - Tour of Bruges",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classic-brugge-de-panne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9047&k=start"
+    },
+    {
+      "race_id": 320,
+      "race_name": "Gran Premio Miguel Indurain",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gran-premio-miguel-indurain/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=48&k=start"
+    },
+    {
+      "race_id": 322,
+      "race_name": "Grand Prix Cerami",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-cerami/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=142&k=start"
+    },
+    {
+      "race_id": 323,
+      "race_name": "Andorra MoraBanc Clàssica",
+      "pcs_url_template": "https://www.procyclingstats.com/race/andorra-morabanc-classica/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18948&k=start"
+    },
+    {
+      "race_id": 324,
+      "race_name": "Paris - Camembert",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-camembert/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=145&k=start"
+    },
+    {
+      "race_id": 325,
+      "race_name": "Tour of the Alps",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-the-alps/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=62&k=start"
+    },
+    {
+      "race_id": 328,
+      "race_name": "Giro dell'Appennino",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-dell-appennino/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=149&k=start"
+    },
+    {
+      "race_id": 329,
+      "race_name": "Classique of Mauritius",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classique-of-mauritius/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24928&k=start"
+    },
+    {
+      "race_id": 334,
+      "race_name": "Baloise Belgium Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-belgium/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=60&k=start"
+    },
+    {
+      "race_id": 335,
+      "race_name": "Skoda Tour de Luxembourg",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-luxembourg/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=37&k=start"
+    },
+    {
+      "race_id": 338,
+      "race_name": "Rund um Köln",
+      "pcs_url_template": "https://www.procyclingstats.com/race/rund-um-koln/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=144&k=start"
+    },
+    {
+      "race_id": 343,
+      "race_name": "Ethias-Tour de Wallonie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-wallonie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=193&k=start"
+    },
+    {
+      "race_id": 344,
+      "race_name": "La Polynormande",
+      "pcs_url_template": "https://www.procyclingstats.com/race/la-poly-normande/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=203&k=start"
+    },
+    {
+      "race_id": 348,
+      "race_name": "Coppa Agostoni - Giro delle Brianze",
+      "pcs_url_template": "https://www.procyclingstats.com/race/coppa-agostoni/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=262&k=start"
+    },
+    {
+      "race_id": 359,
+      "race_name": "Tour de Pologne",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-pologne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=19&k=start"
+    },
+    {
+      "race_id": 365,
+      "race_name": "Gran Premio città di Peccioli - Coppa Sabatini",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-citta-di-peccioli/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=160&k=start"
+    },
+    {
+      "race_id": 380,
+      "race_name": "Classic Velox Adélie de Vitré",
+      "pcs_url_template": "https://www.procyclingstats.com/race/route-adelie-de-vitre/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=134&k=start"
+    },
+    {
+      "race_id": 381,
+      "race_name": "La Route d'Occitanie - CIC",
+      "pcs_url_template": "https://www.procyclingstats.com/race/la-route-d-occitanie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=212&k=start"
+    },
+    {
+      "race_id": 397,
+      "race_name": "HLC Omloop van de Braakman",
+      "pcs_url_template": "https://www.procyclingstats.com/race/omloop-van-de-braakman2/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=5822&k=start"
+    },
+    {
+      "race_id": 398,
+      "race_name": "Veenendaal-Veenendaal",
+      "pcs_url_template": "https://www.procyclingstats.com/race/veenendaal-veenendaal/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9907&k=start"
+    },
+    {
+      "race_id": 399,
+      "race_name": "Salverda Bouw Ster van Zwolle",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ster-van-zwolle/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=283&k=start"
+    },
+    {
+      "race_id": 402,
+      "race_name": "Surf Coast Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/race-torquay/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=13182&k=start"
+    },
+    {
+      "race_id": 403,
+      "race_name": "Memorial Marco Pantani",
+      "pcs_url_template": "https://www.procyclingstats.com/race/memorial-marco-pantani/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=68&k=start"
+    },
+    {
+      "race_id": 404,
+      "race_name": "Trofeo Matteotti",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-matteotti/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=205&k=start"
+    },
+    {
+      "race_id": 405,
+      "race_name": "Grand Prix Cycliste de Québec",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-quebec/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=59&k=start"
+    },
+    {
+      "race_id": 406,
+      "race_name": "Grand Prix Cycliste de Montréal",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-montreal/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=58&k=start"
+    },
+    {
+      "race_id": 407,
+      "race_name": "NXT Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/volta-nxt-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=126&k=start"
+    },
+    {
+      "race_id": 408,
+      "race_name": "Presidential Cycling Tour of Türkiye",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-turkey/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=152&k=start"
+    },
+    {
+      "race_id": 410,
+      "race_name": "Le Tour de Bretagne Cycliste",
+      "pcs_url_template": "https://www.procyclingstats.com/race/le-tour-de-bretagne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=82&k=start"
+    },
+    {
+      "race_id": 411,
+      "race_name": "Rutland-Melton CiCLE Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/east-midlands-international-cicle-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=521&k=start"
+    },
+    {
+      "race_id": 414,
+      "race_name": "Ringerike GP",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ringerike-gp/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=49&k=start"
+    },
+    {
+      "race_id": 415,
+      "race_name": "Sundvolden GP",
+      "pcs_url_template": "https://www.procyclingstats.com/race/hadeland-gp/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=73&k=start"
+    },
+    {
+      "race_id": 416,
+      "race_name": "Clàssica Comunitat Valenciana - Gran Premi València",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-valence/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=411&k=start"
+    },
+    {
+      "race_id": 419,
+      "race_name": "Course Cycliste de Solidarnosc et des Champions Olympiques",
+      "pcs_url_template": "https://www.procyclingstats.com/race/course-cycliste-de-solidarnosc/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=257&k=start"
+    },
+    {
+      "race_id": 420,
+      "race_name": "Trofeo Ses Salines",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-ses-salines-felanitx/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=102&k=start"
+    },
+    {
+      "race_id": 421,
+      "race_name": "Trofeo Calvià",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-calvia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=271&k=start"
+    },
+    {
+      "race_id": 422,
+      "race_name": "Trofeo Andratx - Pollença",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-pollenca-port-d-andratx/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=274&k=start"
+    },
+    {
+      "race_id": 423,
+      "race_name": "Trofeo Serra Tramuntana",
+      "pcs_url_template": "https://www.procyclingstats.com/race/deia-trophy/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=100&k=start"
+    },
+    {
+      "race_id": 424,
+      "race_name": "Trofeo Palma",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-palma/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=83&k=start"
+    },
+    {
+      "race_id": 425,
+      "race_name": "Grand Prix Antalya",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-antalya/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=13421&k=start"
+    },
+    {
+      "race_id": 426,
+      "race_name": "Gran Premio Castellón - Ruta de la Cerámica",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ruta-de-la-ceramica-gran-premio-castellon/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22183&k=start"
+    },
+    {
+      "race_id": 427,
+      "race_name": "GP Brda-Collio",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-brda-collio/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22000&k=start"
+    },
+    {
+      "race_id": 428,
+      "race_name": "Jamaica International Cycling Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/jamaica-international-cycling-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22001&k=start"
+    },
+    {
+      "race_id": 429,
+      "race_name": "Int. Raffeisenbank Kirschblütenrennen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/kirschblutenrennen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=5924&k=start"
+    },
+    {
+      "race_id": 431,
+      "race_name": "Clàssica Terres de l'Ebre",
+      "pcs_url_template": "https://www.procyclingstats.com/race/clasica-terres-de-l-ebre/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22014&k=start"
+    },
+    {
+      "race_id": 432,
+      "race_name": "Classica Camp de Morvedre",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classica-camp-de-morvedre/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24922&k=start"
+    },
+    {
+      "race_id": 437,
+      "race_name": "Gran Premio Primavera Ontur - Diputación de Albacete",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gran-premio-de-primavera-ontur-copa-de-espana-elit/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=1499&k=start"
+    },
+    {
+      "race_id": 438,
+      "race_name": "Clásica de Pascua",
+      "pcs_url_template": "https://www.procyclingstats.com/race/clasica-pascua/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=1242&k=start"
+    },
+    {
+      "race_id": 444,
+      "race_name": "Veneto Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/veneto-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=15208&k=start"
+    },
+    {
+      "race_id": 445,
+      "race_name": "Giro del Veneto",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-del-veneto/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8238&k=start"
+    },
+    {
+      "race_id": 448,
+      "race_name": "Coppa della Pace - Trofeo Fratelli Anelli",
+      "pcs_url_template": "https://www.procyclingstats.com/race/coppa-della-pace-trofeo-flli-anelli/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=550&k=start"
+    },
+    {
+      "race_id": 449,
+      "race_name": "Puchar MON",
+      "pcs_url_template": "https://www.procyclingstats.com/race/puchar-ministra-obrony-narodowej/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=4014&k=start"
+    },
+    {
+      "race_id": 450,
+      "race_name": "Tour of Kosovo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-kosovo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9699&k=start"
+    },
+    {
+      "race_id": 451,
+      "race_name": "Tour de Kyushu",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-kyushu/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18945&k=start"
+    },
+    {
+      "race_id": 453,
+      "race_name": "Boucle de l'Artois",
+      "pcs_url_template": "https://www.procyclingstats.com/race/boucle-de-l-artois/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=290&k=start"
+    },
+    {
+      "race_id": 454,
+      "race_name": "Vuelta Ciclista Internacional a Costa Rica",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-internacional-a-costa-rica/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=453&k=start"
+    },
+    {
+      "race_id": 455,
+      "race_name": "Chrono des Nations U23",
+      "pcs_url_template": "https://www.procyclingstats.com/race/chrono-des-nations-u23/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=463&k=start"
+    },
+    {
+      "race_id": 456,
+      "race_name": "Giro della Provincia di Biella - Torino-Biella",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-torino-biella-giro-della-provincia-di-biell/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=798&k=start"
+    },
+    {
+      "race_id": 457,
+      "race_name": "Tour of Sharjah",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-sharjah/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=460&k=start"
+    },
+    {
+      "race_id": 458,
+      "race_name": "Clásica Jaén",
+      "pcs_url_template": "https://www.procyclingstats.com/race/clasica-jaen-paraiso-interior/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=16519&k=start"
+    },
+    {
+      "race_id": 483,
+      "race_name": "Dhofar Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/dhofar-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=26819&k=start"
+    },
+    {
+      "race_id": 488,
+      "race_name": "Giro di Sardegna",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-di-sardegna/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=109&k=start"
+    },
+    {
+      "race_id": 489,
+      "race_name": "Grand Prix International de la ville de Nogent-sur-Oise",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-la-ville-de-nogent-sur-oise/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=287&k=start"
+    },
+    {
+      "race_id": 490,
+      "race_name": "Kryterium Asów - Beskid Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/silesian-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22003&k=start"
+    },
+    {
+      "race_id": 491,
+      "race_name": "Tour of Huangshan",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-huangshan/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20780&k=start"
+    },
+    {
+      "race_id": 493,
+      "race_name": "Kryterium Asów - Beskid Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/beskid-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=23729&k=start"
+    },
+    {
+      "race_id": 494,
+      "race_name": "Classic Grand Besançon Doubs",
+      "pcs_url_template": "https://www.procyclingstats.com/race/classic-grand-besancon-doubs/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=15075&k=start"
+    },
+    {
+      "race_id": 497,
+      "race_name": "O Gran Camiño -  The Historical Route",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gran-camino/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=16526&k=start"
+    },
+    {
+      "race_id": 498,
+      "race_name": "Visit South Aegean GP",
+      "pcs_url_template": "https://www.procyclingstats.com/race/visit-south-aegean-gp/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27602&k=start"
+    },
+    {
+      "race_id": 500,
+      "race_name": "Youngster Coast Challenge",
+      "pcs_url_template": "https://www.procyclingstats.com/race/youngster-coast-challenge/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=10673&k=start"
+    },
+    {
+      "race_id": 503,
+      "race_name": "Tour do Rio",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-do-rio/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=431&k=start"
+    },
+    {
+      "race_id": 505,
+      "race_name": "Tour du Jura Cycliste",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-jura-cycliste/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=585&k=start"
+    },
+    {
+      "race_id": 506,
+      "race_name": "Volta Ciclística de Santa Catarina",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-santa-catarina/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27049&k=start"
+    },
+    {
+      "race_id": 510,
+      "race_name": "Vuelta Ciclista a Venezuela",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-ciclista-a-venezuela/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=488&k=start"
+    },
+    {
+      "race_id": 511,
+      "race_name": "Maryland Cycling Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/maryland-cycling-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=13191&k=start"
+    },
+    {
+      "race_id": 512,
+      "race_name": "GP Rik van Looy",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grote-prijs-rik-van-looy/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9979&k=start"
+    },
+    {
+      "race_id": 514,
+      "race_name": "Flanders Tomorrow Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/flanders-tomorrow-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=15096&k=start"
+    },
+    {
+      "race_id": 515,
+      "race_name": "Volta Ciclistica Internacional do Estado de São Paulo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-do-brasil/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=26065&k=start"
+    },
+    {
+      "race_id": 517,
+      "race_name": "Vuelta Ciclistica Internacional a Guatemala",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-a-guatemala/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=595&k=start"
+    },
+    {
+      "race_id": 518,
+      "race_name": "Tour de Okinawa",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-okinawa/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=457&k=start"
+    },
+    {
+      "race_id": 519,
+      "race_name": "Figueira Champions Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/figueira-champions-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18947&k=start"
+    },
+    {
+      "race_id": 520,
+      "race_name": "GP Vorarlberg p/b RadHaus Rankweil",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-vorarlberg/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=1047&k=start"
+    },
+    {
+      "race_id": 522,
+      "race_name": "Le Tour des 100 Communes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/le-tour-des-100-communes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18953&k=start"
+    },
+    {
+      "race_id": 523,
+      "race_name": "West Bohemia Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/west-bohemia-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22145&k=start"
+    },
+    {
+      "race_id": 525,
+      "race_name": "Muscat Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/muscat-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18946&k=start"
+    },
+    {
+      "race_id": 526,
+      "race_name": "Grand Prix Apollon Temple",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-apollon-temple-me/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20015&k=start"
+    },
+    {
+      "race_id": 527,
+      "race_name": "Tour of Lithuania",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-lithuania/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22010&k=start"
+    },
+    {
+      "race_id": 528,
+      "race_name": "Grand Prix de la Ville d'Alger",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-la-ville-d-alger/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8772&k=start"
+    },
+    {
+      "race_id": 529,
+      "race_name": "Tour du Maroc",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-maroc/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=291&k=start"
+    },
+    {
+      "race_id": 530,
+      "race_name": "Tour du Mali",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-mali/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=651&k=start"
+    },
+    {
+      "race_id": 533,
+      "race_name": "Tour of Changnyeong",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20255&k=start"
+    },
+    {
+      "race_id": 534,
+      "race_name": "Tour de Gyeongnam",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-gyeongnam/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24919&k=start"
+    },
+    {
+      "race_id": 535,
+      "race_name": "Grand Prix Alanya",
+      "pcs_url_template": "https://www.procyclingstats.com/race/alanya-cup/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27614&k=start"
+    },
+    {
+      "race_id": 536,
+      "race_name": "Grand Prix Syedra Ancient City",
+      "pcs_url_template": "https://www.procyclingstats.com/race/syedra-ancient-city/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20016&k=start"
+    },
+    {
+      "race_id": 537,
+      "race_name": "Tour of Hellas",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-hellas/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=513&k=start"
+    },
+    {
+      "race_id": 538,
+      "race_name": "Region on Dodecanese GP",
+      "pcs_url_template": "https://www.procyclingstats.com/race/region-on-dodecanese-gp/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27604&k=start"
+    },
+    {
+      "race_id": 539,
+      "race_name": "Tour of Hainan",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-hainan/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=139&k=start"
+    },
+    {
+      "race_id": 541,
+      "race_name": "Vuelta Bantrab",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-bantrab/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=17278&k=start"
+    },
+    {
+      "race_id": 542,
+      "race_name": "Tour d'Algérie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-d-algerie-cycliste/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=465&k=start"
+    },
+    {
+      "race_id": 544,
+      "race_name": "Due Giorni Marchigiana - G.P. Santa Rita",
+      "pcs_url_template": "https://www.procyclingstats.com/race/due-giorni-marchigiana-gp-santa-rita/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=734&k=start"
+    },
+    {
+      "race_id": 545,
+      "race_name": "Due Giorni Marchigiana - Trofeo Città di Castelfidardo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-citta-di-castelfidardo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=408&k=start"
+    },
+    {
+      "race_id": 550,
+      "race_name": "Grand Prix de Plouay",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-de-plouay/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8328&k=start"
+    },
+    {
+      "race_id": 551,
+      "race_name": "Mapei Cadel Evans Great Ocean Road Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/great-ocean-road-race/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=1172&k=start"
+    },
+    {
+      "race_id": 552,
+      "race_name": "Altebra MuurClassic Geraardsbergen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/muurclassic-geraardsbergen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=28106&k=start"
+    },
+    {
+      "race_id": 554,
+      "race_name": "Tour of Salalah",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-salalah/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=16578&k=start"
+    },
+    {
+      "race_id": 557,
+      "race_name": "Ronde van Limburg",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ronde-van-limburg/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=437&k=start"
+    },
+    {
+      "race_id": 558,
+      "race_name": "Duracell Dwars door het Hageland",
+      "pcs_url_template": "https://www.procyclingstats.com/race/dwars-door-het-hageland/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=425&k=start"
+    },
+    {
+      "race_id": 560,
+      "race_name": "Oberösterreich Rundfahrt",
+      "pcs_url_template": "https://www.procyclingstats.com/race/oberosterreichrundfahrt/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=552&k=start"
+    },
+    {
+      "race_id": 562,
+      "race_name": "Grand Prix Pedalia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-pedalia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27613&k=start"
+    },
+    {
+      "race_id": 563,
+      "race_name": "Tour of Malopolska",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-malopolska/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=386&k=start"
+    },
+    {
+      "race_id": 565,
+      "race_name": "Kampioenschap van Vlaanderen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/kampioenschap-van-vlaanderen1/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=167&k=start"
+    },
+    {
+      "race_id": 567,
+      "race_name": "Tour of Samsun",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-samsun/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27609&k=start"
+    },
+    {
+      "race_id": 568,
+      "race_name": "Gooikse pijl p/b Lotto",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gooikse-pijl/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=444&k=start"
+    },
+    {
+      "race_id": 571,
+      "race_name": "GP Internacional Torres Vedras - Trofeu Joaquim Agostinho",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-int-torres-vedras/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=398&k=start"
+    },
+    {
+      "race_id": 572,
+      "race_name": "Sibiu Cycling Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/sibiu-cycling-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=258&k=start"
+    },
+    {
+      "race_id": 573,
+      "race_name": "Giro d'Italia Next Gen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-ciclistico-d-italia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=226&k=start"
+    },
+    {
+      "race_id": 574,
+      "race_name": "Tour of Poyang Lake",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-poyang-lake/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=4048&k=start"
+    },
+    {
+      "race_id": 575,
+      "race_name": "Tour of Binzhou",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-binzhou/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=16539&k=start"
+    },
+    {
+      "race_id": 576,
+      "race_name": "GP Industria & Artigianato",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-industria-artigianato/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=263&k=start"
+    },
+    {
+      "race_id": 577,
+      "race_name": "Ronde van de Achterhoek",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ronde-van-de-achterhoek/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8310&k=start"
+    },
+    {
+      "race_id": 578,
+      "race_name": "Coppa Citta' di San Daniele",
+      "pcs_url_template": "https://www.procyclingstats.com/race/coppa-citta-di-san-daniele2/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=21437&k=start"
+    },
+    {
+      "race_id": 579,
+      "race_name": "Slag om Norg",
+      "pcs_url_template": "https://www.procyclingstats.com/race/slag-om-norg/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=3239&k=start"
+    },
+    {
+      "race_id": 580,
+      "race_name": "Lidl Deutschland Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/deutschland-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=36&k=start"
+    },
+    {
+      "race_id": 581,
+      "race_name": "POREČ Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/porec-trophy/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=278&k=start"
+    },
+    {
+      "race_id": 582,
+      "race_name": "GP Slovenian Istria",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-izola-butan-plin/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=508&k=start"
+    },
+    {
+      "race_id": 583,
+      "race_name": "G.P. Palio del Recioto",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-palio-del-recioto/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=296&k=start"
+    },
+    {
+      "race_id": 584,
+      "race_name": "Tour de Maurice",
+      "pcs_url_template": "https://www.procyclingstats.com/race/skoda-tour-de-maurice/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=5228&k=start"
+    },
+    {
+      "race_id": 585,
+      "race_name": "CRO Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-croatia/{year}/startlist/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=773&k=start"
+    },
+    {
+      "race_id": 586,
+      "race_name": "Vuelta Asturias Julio Alvarez Mendo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-asturias/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=153&k=start"
+    },
+    {
+      "race_id": 587,
+      "race_name": "Ixina Classic - GP Stad Halle",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grote-prijs-stad-halle/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18958&k=start"
+    },
+    {
+      "race_id": 588,
+      "race_name": "Tour of Guangxi",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-guangxi/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7591&k=start"
+    },
+    {
+      "race_id": 589,
+      "race_name": "Rhodes GP",
+      "pcs_url_template": "https://www.procyclingstats.com/race/rhodes-gp/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7005&k=start"
+    },
+    {
+      "race_id": 590,
+      "race_name": "Tour of Rhodes p/b Rodos Palace",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-rhodes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=844&k=start"
+    },
+    {
+      "race_id": 591,
+      "race_name": "Grand Prix de la Ville de Lillers Souvenir Bruno Comini",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-la-ville-de-lillers/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=284&k=start"
+    },
+    {
+      "race_id": 592,
+      "race_name": "Popolarissima",
+      "pcs_url_template": "https://www.procyclingstats.com/race/popolarissima/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=1194&k=start"
+    },
+    {
+      "race_id": 593,
+      "race_name": "Grote prijs Jean-Pierre Monseré",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grote-prijs-jean-pierre-monsere/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=2729&k=start"
+    },
+    {
+      "race_id": 594,
+      "race_name": "Tour of Shanghai",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-shanghai/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24779&k=start"
+    },
+    {
+      "race_id": 595,
+      "race_name": "Il Giro d'Abruzzo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-d-abruzzo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=752&k=start"
+    },
+    {
+      "race_id": 596,
+      "race_name": "La Roue Tourangelle Centre Val de Loire - Groupama P.V.L.",
+      "pcs_url_template": "https://www.procyclingstats.com/race/la-roue-tourangelle/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=260&k=start"
+    },
+    {
+      "race_id": 597,
+      "race_name": "Annemasse Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/annemasse-classic2/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=1529&k=start"
+    },
+    {
+      "race_id": 598,
+      "race_name": "Tour Poitou - Charentes en Nouvelle Aquitaine",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-poitou-charentes-et-de-la-vienne/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=187&k=start"
+    },
+    {
+      "race_id": 599,
+      "race_name": "Mercan'Tour Classic Alpes-Maritimes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/mercan-tour-classic-alpes-maritimes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=13188&k=start"
+    },
+    {
+      "race_id": 601,
+      "race_name": "Trofeo Piva",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-piva/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=297&k=start"
+    },
+    {
+      "race_id": 602,
+      "race_name": "Giro del Belvedere",
+      "pcs_url_template": "https://www.procyclingstats.com/race/circuito-belvedere/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=295&k=start"
+    },
+    {
+      "race_id": 603,
+      "race_name": "Yellow River Estuary (Dongying) Road Cycling Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/yellow-river-estuary-road-cycling-race/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22519&k=start"
+    },
+    {
+      "race_id": 604,
+      "race_name": "Gran Premio della Liberazione",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-liberazione/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=312&k=start"
+    },
+    {
+      "race_id": 605,
+      "race_name": "Tour of Mentougou",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-mentougou/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=25513&k=start"
+    },
+    {
+      "race_id": 606,
+      "race_name": "BW Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/sd-worx-bw-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20074&k=start"
+    },
+    {
+      "race_id": 607,
+      "race_name": "UMAG Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofej-umag/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=277&k=start"
+    },
+    {
+      "race_id": 608,
+      "race_name": "Redlands Bicycle Classic",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=997&k=start"
+    },
+    {
+      "race_id": 609,
+      "race_name": "Dorpenomloop Rucphen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/dorpenomloop-rucphen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=510&k=start"
+    },
+    {
+      "race_id": 610,
+      "race_name": "Rad am Ring",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=5096&k=start"
+    },
+    {
+      "race_id": 612,
+      "race_name": "Tour of Istanbul",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-istanbul/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20781&k=start"
+    },
+    {
+      "race_id": 613,
+      "race_name": "Tour du Loir et Cher",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-loir-et-cher/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=294&k=start"
+    },
+    {
+      "race_id": 614,
+      "race_name": "China Xizang Trans-Himalaya",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trans-himalaya-cycling-race/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18951&k=start"
+    },
+    {
+      "race_id": 616,
+      "race_name": "Velika Nagrada Novega Mesta",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-adria-mobil/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=937&k=start"
+    },
+    {
+      "race_id": 617,
+      "race_name": "Tour of Estonia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-estonia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=250&k=start"
+    },
+    {
+      "race_id": 618,
+      "race_name": "Paris-Roubaix Espoirs",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-roubaix-u23/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=41&k=start"
+    },
+    {
+      "race_id": 619,
+      "race_name": "Paris - Tours Espoirs",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-tours-espoirs/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=238&k=start"
+    },
+    {
+      "race_id": 622,
+      "race_name": "HIVE Slag om Woensdrecht",
+      "pcs_url_template": "https://www.procyclingstats.com/race/slag-om-woensdrecht/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20757&k=start"
+    },
+    {
+      "race_id": 623,
+      "race_name": "Trofeo Città di Brescia - Mem. Rino Fiori",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-citta-di-brescia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=662&k=start"
+    },
+    {
+      "race_id": 624,
+      "race_name": "Tour of Antalya",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-antalya/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8472&k=start"
+    },
+    {
+      "race_id": 626,
+      "race_name": "Fyn Rundt - Tour of Funen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/albani-classic-fyen-rundt/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=736&k=start"
+    },
+    {
+      "race_id": 627,
+      "race_name": "Gran Premio Sportivi di Poggiana - Trofeo Bonin Costruzioni",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-di-poggiana/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=389&k=start"
+    },
+    {
+      "race_id": 628,
+      "race_name": "Paris-Chauny",
+      "pcs_url_template": "https://www.procyclingstats.com/race/paris-chauny-classique/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=949&k=start"
+    },
+    {
+      "race_id": 631,
+      "race_name": "Tour de Banyuwangi Ijen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/banyuwangi-tour-de-ijen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=455&k=start"
+    },
+    {
+      "race_id": 634,
+      "race_name": "Tour de Bintan",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-bintan/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=28115&k=start"
+    },
+    {
+      "race_id": 635,
+      "race_name": "À travers les Hautes Fagnes",
+      "pcs_url_template": "https://www.procyclingstats.com/race/a-travers-les-hautes-fagnes/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27797&k=start"
+    },
+    {
+      "race_id": 637,
+      "race_name": "Troféu Internacional da Arrábida",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeu-da-arrabida/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7004&k=start"
+    },
+    {
+      "race_id": 638,
+      "race_name": "Tour of Bostonliq",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-bostonliq/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22005&k=start"
+    },
+    {
+      "race_id": 639,
+      "race_name": "Grand Prix Fergana",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-fergana/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27599&k=start"
+    },
+    {
+      "race_id": 640,
+      "race_name": "Grand Prix Criquielion",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-criquielion/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=539&k=start"
+    },
+    {
+      "race_id": 643,
+      "race_name": "Tour of Mersin",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-mersin/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=938&k=start"
+    },
+    {
+      "race_id": 644,
+      "race_name": "Grand Prix de la ville de Cotonou",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-de-cotonou/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=18424&k=start"
+    },
+    {
+      "race_id": 647,
+      "race_name": "Oita Urban Classic Road Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/oita-urban-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8523&k=start"
+    },
+    {
+      "race_id": 654,
+      "race_name": "Ruota d'Oro - GP Festa del Perdono",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ruota-d-oro-gp-festa-del-perdono/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=409&k=start"
+    },
+    {
+      "race_id": 655,
+      "race_name": "Tr. Città di S.Vendemiano - GP Industria & Commercio",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-industria-e-commercio2/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=318&k=start"
+    },
+    {
+      "race_id": 657,
+      "race_name": "Tour of Romania",
+      "pcs_url_template": "https://www.procyclingstats.com/race/turul-romaniei/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=549&k=start"
+    },
+    {
+      "race_id": 658,
+      "race_name": "Grand Prix Chantal Biya",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-chantal-biya/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=445&k=start"
+    },
+    {
+      "race_id": 659,
+      "race_name": "Tour du Bénin",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-benin/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=6156&k=start"
+    },
+    {
+      "race_id": 660,
+      "race_name": "Tour du Cameroun",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-du-cameroun/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=473&k=start"
+    },
+    {
+      "race_id": 661,
+      "race_name": "Giro della Regione Friuli Venezia Giulia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-della-regione-friuli-venezia-giulia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=538&k=start"
+    },
+    {
+      "race_id": 671,
+      "race_name": "Tour de la Mirabelle",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-la-mirabelle/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7767&k=start"
+    },
+    {
+      "race_id": 672,
+      "race_name": "Melbourne-Warrnambool",
+      "pcs_url_template": "https://cx.procyclingstats.com/race/melbourne-to-warrnambool-classic/{year}/me/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=775&k=start"
+    },
+    {
+      "race_id": 674,
+      "race_name": "Ronde de l'Oise",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ronde-de-l-oise/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=345&k=start"
+    },
+    {
+      "race_id": 680,
+      "race_name": "Tour of Szeklerland",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-szeklerland/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=566&k=start"
+    },
+    {
+      "race_id": 685,
+      "race_name": "Erzgebirgsrundfahrt",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=6198&k=start"
+    },
+    {
+      "race_id": 688,
+      "race_name": "Lotto Famenne Ardenne Classic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/famenne-ardenne-classic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7660&k=start"
+    },
+    {
+      "race_id": 694,
+      "race_name": "VDL Omloop der Kempen",
+      "pcs_url_template": "https://www.procyclingstats.com/race/omloop-der-kempen/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=544&k=start"
+    },
+    {
+      "race_id": 695,
+      "race_name": "Ronde van Overijssel",
+      "pcs_url_template": "https://www.procyclingstats.com/race/ronde-van-overijssel/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=577&k=start"
+    },
+    {
+      "race_id": 696,
+      "race_name": "Minamiuonuma Road Race",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=3928&k=start"
+    },
+    {
+      "race_id": 697,
+      "race_name": "Shinshiro Cycling Race",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=24687&k=start"
+    },
+    {
+      "race_id": 698,
+      "race_name": "Kreiz Breizh Elites",
+      "pcs_url_template": "https://www.procyclingstats.com/race/kreiz-breizh-elites/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=385&k=start"
+    },
+    {
+      "race_id": 699,
+      "race_name": "Okolo Slovenska / Tour de Slovaquie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/okolo-slovenska/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=380&k=start"
+    },
+    {
+      "race_id": 747,
+      "race_name": "Heylen Vastgoed Heistse Pijl",
+      "pcs_url_template": "https://www.procyclingstats.com/race/heist-op-den-berg/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=349&k=start"
+    },
+    {
+      "race_id": 748,
+      "race_name": "Lotto Omloop van het Houtland",
+      "pcs_url_template": "https://www.procyclingstats.com/race/omloop-van-het-houtland-lichtervelde/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=170&k=start"
+    },
+    {
+      "race_id": 749,
+      "race_name": "Grand Prix d'Ongola",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-d-ongola/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=19038&k=start"
+    },
+    {
+      "race_id": 750,
+      "race_name": "Tour du Rwanda",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-rwanda/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=450&k=start"
+    },
+    {
+      "race_id": 751,
+      "race_name": "Tour de Taiwan",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-taiwan/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=132&k=start"
+    },
+    {
+      "race_id": 752,
+      "race_name": "Grande Prémio Internacional Beiras e Serra da Estrela",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-internacional-beiras-e-serra-da-estrela/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=4008&k=start"
+    },
+    {
+      "race_id": 753,
+      "race_name": "Tour of Japan",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-japan/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=341&k=start"
+    },
+    {
+      "race_id": 754,
+      "race_name": "Tour de Hongrie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-hongrie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=765&k=start"
+    },
+    {
+      "race_id": 755,
+      "race_name": "Grande Prémio Anicolor",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-anicolor/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=3277&k=start"
+    },
+    {
+      "race_id": 758,
+      "race_name": "Tour of Taihu Lake",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-taihu-lake/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=242&k=start"
+    },
+    {
+      "race_id": 760,
+      "race_name": "Arno Wallaard Memorial",
+      "pcs_url_template": "https://www.procyclingstats.com/race/arno-wallaard-memorial/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=428&k=start"
+    },
+    {
+      "race_id": 761,
+      "race_name": "Memorial Andrzeja Trochanowskiego",
+      "pcs_url_template": "https://www.procyclingstats.com/race/memorial-andrzeja-trochanowskiego/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=531&k=start"
+    },
+    {
+      "race_id": 762,
+      "race_name": "Circuito del Porto - Trofeo Arvedi",
+      "pcs_url_template": "https://www.procyclingstats.com/race/circuito-del-porto-trofeo-arvedi/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=535&k=start"
+    },
+    {
+      "race_id": 764,
+      "race_name": "Visegrad 4 Kerekparverseny",
+      "pcs_url_template": "https://www.procyclingstats.com/race/visegrad-4-bicycle-race-gp-hungary/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=582&k=start"
+    },
+    {
+      "race_id": 765,
+      "race_name": "Visegrad 4 Bicycle Race - GP Slovakia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/visegrad-4-bicycle-race-gp-slovakia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=581&k=start"
+    },
+    {
+      "race_id": 766,
+      "race_name": "Visegrad 4 Bicycle Race Grand Prix Poland",
+      "pcs_url_template": "https://www.procyclingstats.com/race/visegrad-4-bicycle-race-gp-polski-via-odra/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=579&k=start"
+    },
+    {
+      "race_id": 767,
+      "race_name": "Visegrad 4 Bicycle Race - GP Czech Republic",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-czech-republic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=580&k=start"
+    },
+    {
+      "race_id": 771,
+      "race_name": "Trofeo Alcide Degasperi",
+      "pcs_url_template": "https://www.procyclingstats.com/race/trofeo-alcide-degasperi/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=546&k=start"
+    },
+    {
+      "race_id": 772,
+      "race_name": "GP Jornal de Noticias",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=894&k=start"
+    },
+    {
+      "race_id": 773,
+      "race_name": "Grande Premio O Jogo",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=11611&k=start"
+    },
+    {
+      "race_id": 774,
+      "race_name": "Tour Gateh d'Tranung - Jelajah Terengganu",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=22030&k=start"
+    },
+    {
+      "race_id": 775,
+      "race_name": "Slezanski Mnich - Bruki & Szutry",
+      "pcs_url_template": "https://www.procyclingstats.com/race/slezanski-mnich1/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9376&k=start"
+    },
+    {
+      "race_id": 777,
+      "race_name": "GP Capodarco Comunita Di Capodarco",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-capodarco/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=568&k=start"
+    },
+    {
+      "race_id": 778,
+      "race_name": "Clássica Viana do Castelo",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=15907&k=start"
+    },
+    {
+      "race_id": 779,
+      "race_name": "Vuelta al Tolima",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-al-tolima/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=26115&k=start"
+    },
+    {
+      "race_id": 781,
+      "race_name": "Giro del Medio Brenta",
+      "pcs_url_template": "https://www.procyclingstats.com/race/giro-del-medio-brenta/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=559&k=start"
+    },
+    {
+      "race_id": 782,
+      "race_name": "Grand Prix de la Ville de Pérenchies",
+      "pcs_url_template": "https://www.procyclingstats.com/race/grand-prix-de-la-ville-de-perenchies/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=583&k=start"
+    },
+    {
+      "race_id": 789,
+      "race_name": "Vuelta al Táchira en Bicicleta",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-al-tachira/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=454&k=start"
+    },
+    {
+      "race_id": 792,
+      "race_name": "Tour of the Gila",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-the-gila/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=239&k=start"
+    },
+    {
+      "race_id": 793,
+      "race_name": "Clásico RCN",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=375&k=start"
+    },
+    {
+      "race_id": 794,
+      "race_name": "Cycling Tour of Albania",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-albania/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=7657&k=start"
+    },
+    {
+      "race_id": 795,
+      "race_name": "Flèche du Sud",
+      "pcs_url_template": "https://www.procyclingstats.com/race/fleche-du-sud/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=67&k=start"
+    },
+    {
+      "race_id": 796,
+      "race_name": "Tour de Kumano",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-kumano/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=502&k=start"
+    },
+    {
+      "race_id": 797,
+      "race_name": "Tour de Beauce",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-beauce/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=235&k=start"
+    },
+    {
+      "race_id": 798,
+      "race_name": "Dookola Mazowsza",
+      "pcs_url_template": "https://www.procyclingstats.com/race/dookola-mazowsza/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=563&k=start"
+    },
+    {
+      "race_id": 799,
+      "race_name": "Tour de Serbie",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-serbie/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=344&k=start"
+    },
+    {
+      "race_id": 800,
+      "race_name": "Gran Premio Industrie del Marmo",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-industrie-del-marmo/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=313&k=start"
+    },
+    {
+      "race_id": 802,
+      "race_name": "Le Tour de Filipinas",
+      "pcs_url_template": "https://www.procyclingstats.com/race/le-tour-de-filipinas/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=506&k=start"
+    },
+    {
+      "race_id": 854,
+      "race_name": "Tour Cycliste International de la Guadeloupe",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-cycliste-international-de-la-guadeloupe/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=586&k=start"
+    },
+    {
+      "race_id": 855,
+      "race_name": "Baltic Chain Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/baltic-chain-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=391&k=start"
+    },
+    {
+      "race_id": 856,
+      "race_name": "Chengdu Tianfu Greenway",
+      "pcs_url_template": null,
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=20616&k=start"
+    },
+    {
+      "race_id": 857,
+      "race_name": "Guangzhou International Road Cycling Race",
+      "pcs_url_template": "https://www.procyclingstats.com/race/guangzhou-international-road-cycling-race/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=3830&k=start"
+    },
+    {
+      "race_id": 859,
+      "race_name": "Belgrade Banjaluka",
+      "pcs_url_template": "https://www.procyclingstats.com/race/banja-luka-belgrade-i/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=9018&k=start"
+    },
+    {
+      "race_id": 860,
+      "race_name": "Tour of Bosnia and Herzegovina",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-bosnia-and-herzegovina/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27606&k=start"
+    },
+    {
+      "race_id": 863,
+      "race_name": "Grand Prix Herning",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-herning/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=72&k=start"
+    },
+    {
+      "race_id": 875,
+      "race_name": "Grand Prix de la Somme Conseil Départemental 80",
+      "pcs_url_template": "https://www.procyclingstats.com/race/gp-de-la-somme/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=166&k=start"
+    },
+    {
+      "race_id": 878,
+      "race_name": "The Princess Maha Chakri Sirindhorn's Cup Tour of Thailand",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-thailand/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=507&k=start"
+    },
+    {
+      "race_id": 881,
+      "race_name": "Tour of Bulgaria",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-of-bulgaria/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=955&k=start"
+    },
+    {
+      "race_id": 882,
+      "race_name": "Okolo jižních Čech / Tour of South Bohemia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/okolo-jiznich-cech/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=401&k=start"
+    },
+    {
+      "race_id": 884,
+      "race_name": "Vuelta a Colombia",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-pilsen-a-colombia/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=86&k=start"
+    },
+    {
+      "race_id": 885,
+      "race_name": "Vuelta Ciclística al Ecuador",
+      "pcs_url_template": "https://www.procyclingstats.com/race/vuelta-a-ecuador/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=672&k=start"
+    },
+    {
+      "race_id": 891,
+      "race_name": "Pune Grand Tour",
+      "pcs_url_template": "https://www.procyclingstats.com/race/pune-grand-tour/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=27605&k=start"
+    },
+    {
+      "race_id": 892,
+      "race_name": "Sun Hung Kai Properties Hong Kong Cyclothon",
+      "pcs_url_template": "https://www.procyclingstats.com/race/sun-hung-kai-properties-hong-kong-challenge/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=8499&k=start"
+    },
+    {
+      "race_id": 893,
+      "race_name": "Tour de Korea",
+      "pcs_url_template": "https://www.procyclingstats.com/race/tour-de-korea/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=255&k=start"
+    },
+    {
+      "race_id": 960,
+      "race_name": "Antwerp Port Epic / Sels Trophy",
+      "pcs_url_template": "https://www.procyclingstats.com/race/antwerp-port-epic/{year}/startlist",
+      "firstcycling_url_template": "https://firstcycling.com/race.php?y={year}&r=10204&k=start"
+    }
+  ]
+}

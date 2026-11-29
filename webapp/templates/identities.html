@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}{{ kind|title }} source identities - WDB{% endblock %}
+{% block page_heading %}<h1>{{ kind|title }} FC / PCS identities</h1>{% endblock %}
+
 {% block content %}
-<h2>{{ kind|title }} FC / PCS identities</h2>
-<p class="text-muted">Shared source links contributed by namespace seeds and applied namespace mappings. CDB object IDs and names stay in each namespace.</p>
 <nav class="mb-3 d-flex gap-3">
     <a href="{{ url_for('web.settings') }}">Settings</a>
     <a href="{{ url_for('web.identities', kind='race') }}">Race source links</a>
@@ -21,7 +21,7 @@
     {% if can_update %}<form method="post" action="{{ url_for('web.retry_identity_sync', kind=kind) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="namespace_id" value="{{ selected_namespace.id }}">
-        <button class="btn btn-outline-primary">Retry namespace contributions</button>
+        <button class="btn btn-outline-secondary">Retry namespace contributions</button>
     </form>{% endif %}
 </div>
 {% endif %}
@@ -36,7 +36,7 @@
         <td>{% if can_update %}<form id="{{ form_id }}" method="post">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="identity_id" value="{{ identity.id }}">
-            <button class="btn btn-sm btn-outline-primary">Correct mapping</button>
+            <button class="btn btn-sm btn-outline-secondary">Correct mapping</button>
         </form>{% endif %}</td>
     </tr>{% endfor %}</tbody>
 </table>

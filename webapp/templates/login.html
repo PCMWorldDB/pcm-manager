@@ -6,15 +6,11 @@
 .login-container {
     max-width: 400px;
     margin: 80px auto;
-    background: white;
     padding: 40px;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
 }
 .login-container h2 {
     margin-bottom: 30px;
     text-align: center;
-    color: #2c3e50;
 }
 .form-group {
     margin-bottom: 20px;
@@ -23,7 +19,6 @@
     display: block;
     margin-bottom: 5px;
     font-weight: 500;
-    color: #555;
 }
 .form-group input {
     width: 100%;
@@ -36,19 +31,12 @@
     outline: none;
     border-color: var(--brand-primary);
 }
-.btn {
+.login-submit {
     width: 100%;
     padding: 12px;
-    background: var(--brand-primary);
-    color: white;
-    border: none;
     border-radius: 4px;
     font-size: 16px;
-    cursor: pointer;
     font-weight: 500;
-}
-.btn:hover {
-    background: var(--brand-primary-hover);
 }
 .checkbox-group {
     margin-bottom: 20px;
@@ -106,7 +94,7 @@ body.dark-mode .password-toggle-button:hover {
 
 {% block content %}
 <div class="login-container">
-    <h2>Login to WorldDB Online</h2>
+    <h2 class="centered-page-title">Login to WorldDB Online</h2>
     <form method="POST" action="{{ url_for('web.login') }}">
         {{ form.hidden_tag() }}
         
@@ -149,7 +137,7 @@ body.dark-mode .password-toggle-button:hover {
             {{ form.remember.label }}
         </div>
         
-        <button type="submit" class="btn">Login</button>
+        <button type="submit" class="btn btn-success login-submit">Login</button>
     </form>
     <p style="margin: 16px 0 0; text-align: center;">
         <a href="{{ url_for('web.forgot_password') }}">Recover password</a>

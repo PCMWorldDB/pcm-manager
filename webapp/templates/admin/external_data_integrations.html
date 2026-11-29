@@ -2,16 +2,10 @@
 
 {% block title %}External Data Integrations - Settings{% endblock %}
 
-{% block styles %}
-    body.dark-mode .external-integrations .bg-light {
-        background: #1f2937 !important;
-        color: #e5e7eb;
-    }
-{% endblock %}
+{% block page_heading %}<h1>External Data Integrations</h1>{% endblock %}
 
 {% block content %}
 <div class="container mt-4 external-integrations">
-    <h1 class="h4 mb-3">External Data Integrations</h1>
     <nav class="nav nav-tabs mb-3" aria-label="External Data Integrations">
         {% if can_view_groups %}
         <a class="nav-link{% if tab == 'groups' %} active{% endif %}"

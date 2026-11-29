@@ -2,24 +2,26 @@
 
 {% block title %}External Call Task Group #{{ group.id }}{% endblock %}
 
+{% block page_heading %}
+<h1 id="group-heading">External Call Task Group #{{ group.id }}</h1>
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <a href="{{ url_for('web.admin_integrations_index') }}">Back to History</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.external_call_group_detail', group_id=group.id) }}">Refresh</a>
+</div>
+{% endblock %}
+
 {% block content %}
 {% set status_colors = {
     'success': 'bg-success', 'partial': 'bg-warning text-dark', 'failed': 'bg-danger',
     'running': 'bg-info text-dark', 'retry_wait': 'bg-warning text-dark'
 } %}
-<div class="container mt-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <a href="{{ url_for('web.admin_integrations_index') }}">Back to History</a>
-        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.external_call_group_detail', group_id=group.id) }}">Refresh</a>
-    </div>
+<div class="container">
     <section class="card mb-3" aria-labelledby="group-heading">
         <div class="card-body">
-            <h1 id="group-heading" class="h4">External Call Task Group #{{ group.id }}</h1>
             <p class="mb-3">
-                {{ sync_type_label or 'External Calls' }}
+                {{ workflow_label or 'External Calls' }}
                 <span class="badge {{ status_colors.get(group.status, 'bg-secondary') }}">{{ group.status|replace('_', ' ')|capitalize }}</span>
             </p>
-            {% if group.workflow_type %}<p>Workflow: {{ group.workflow_type }}</p>{% endif %}
             {% if group.message %}<p>{{ group.message }}</p>{% endif %}
             <dl class="row mb-0">
                 {% if group.scheduled_job %}

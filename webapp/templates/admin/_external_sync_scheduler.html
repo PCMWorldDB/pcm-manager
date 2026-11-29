@@ -141,12 +141,12 @@
                 <p class="text-muted small">Choose a rider with a PCS slug and a FirstCycling ID. Search by name or slug to narrow the list.</p>
                 {% endif %}
                 {% set ready = configured_seasons if job_type == 'race_results' else (job_namespace if job_type == 'rider_identity_check' else rider_choices) %}
-                <button type="submit" name="action" value="save" class="btn btn-sm btn-primary" {% if not ready %}disabled{% endif %}>Save Job</button>
-                <button type="submit" name="action" value="run_now" class="btn btn-sm btn-outline-primary" {% if not ready %}disabled{% endif %}>Run Now</button>
+                <button type="submit" name="action" value="save" class="btn btn-sm btn-success" {% if not ready %}disabled{% endif %}>Save Job</button>
+                <button type="submit" name="action" value="run_now" class="btn btn-sm btn-success" {% if not ready %}disabled{% endif %}>Run Now</button>
                 {% if editing and editing.enabled %}
-                <button type="submit" name="action" value="disable" class="btn btn-sm btn-outline-secondary" formnovalidate>Disable</button>
+                <button type="submit" name="action" value="disable" class="btn btn-sm btn-danger" formnovalidate>Disable</button>
                 {% endif %}
-                <a class="btn btn-sm btn-link" href="{{ url_for('web.admin_integrations_index', tab='scheduler') }}">Cancel</a>
+                <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.admin_integrations_index', tab='scheduler') }}">Cancel</a>
             </fieldset>
         </form>
     </div>

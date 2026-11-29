@@ -14,7 +14,7 @@ function bindRiderDragSelection(form, {cellSelector, boxes, maxSelected, getSele
     }
 
     form.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 || !event.target.closest(cellSelector)) return;
+        if (event.button !== 0 || !event.target.closest(cellSelector) || event.target.matches('input[type="checkbox"]')) return;
         eligibleBoxes = (typeof boxes === 'function' ? boxes() : boxes).filter((box) => !box.disabled);
         rowBoxes = new Map(eligibleBoxes.map((box, index) => [box.closest('tr'), index]));
         const start = rowBoxes.get(event.target.closest('tr'));

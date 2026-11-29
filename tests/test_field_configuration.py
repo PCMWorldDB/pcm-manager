@@ -423,7 +423,6 @@ def test_database_editor_attribute_lists_use_field_permissions(app, client, fiel
     ns, engines = field_namespaces[0][0], field_namespaces[1]
     login(app, client, 'database_editor')
     base = f"/n/{ns['slug']}"
-    assert client.get(base + '/riders/bulk-editor/new?list_type=attribute').status_code == 200
     assert client.post(base + '/stats-editor/lists/create', data={
         'list_name': 'Fields', 'list_type': 'attribute', 'rider_id': '1',
     }).status_code == 302
@@ -431,7 +430,7 @@ def test_database_editor_attribute_lists_use_field_permissions(app, client, fiel
     assert client.post(base + '/attributes/rider/1/propose', data={
         'list_id': '1', 'attribute_name': 'birth_date', 'value': '2001-02-03',
     }).status_code == 302
-    assert client.get(base + '/stats-editor/lists/1').status_code == 200
+    assert client.get(base + '/data-manager/batches/1').status_code == 200
     assert client.post(base + '/stats-editor/lists/create', data={
         'list_name': 'Stats', 'list_type': 'stat', 'rider_id': '1',
     }).status_code == 403

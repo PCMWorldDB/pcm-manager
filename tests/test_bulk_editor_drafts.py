@@ -59,11 +59,6 @@ def draft_context(app, client, monkeypatch):
 
 def test_first_rider_saves_reopenable_draft(app, client, draft_context):
     namespaces, engines, user_id = draft_context
-    page = client.get('/riders/bulk-editor/new?list_search_rider=Test')
-    assert page.status_code == 200
-    assert b'Test Rider' in page.data
-    assert b'name="rider_id" value="1"' in page.data
-    assert client.get(f'/n/{namespaces[0].slug}/riders/bulk-editor/new').status_code == 200
     with engines[0].connect() as conn:
         assert conn.execute(text('SELECT count(*) FROM rider_list')).scalar_one() == 0
     response = client.post('/stats-editor/lists/create', data={'rider_id': 1})
@@ -84,8 +79,6 @@ def test_first_rider_saves_reopenable_draft(app, client, draft_context):
     editor = BeautifulSoup(reopened.get(response.location).data, 'html.parser')
     assert 'Test Rider' in editor.get_text()
     assert editor.select_one('[aria-label="List status"]').get_text(strip=True) == 'Draft'
-    lists = BeautifulSoup(reopened.get('/riders/bulk-editor').data, 'html.parser')
-    assert lists.select_one('tbody td:nth-child(4)').get_text(strip=True) == 'Draft'
     assert reopened.post(f'/stats-editor/lists/{list_id}/rename', data={'list_name': 'My riders'}).status_code == 302
     assert b'My riders' in reopened.get(response.location).data
     with engines[0].connect() as conn:
@@ -102,17 +95,16 @@ def test_bulk_editor_status_tracks_submission_of_current_changes(client, draft_c
         payload = json.dumps([{'first_cycling_rider_id': 1, 'stat_name': 'mo', 'final_value': value}])
         assert client.post(base + 'save-stat-deltas', data={'changes_json': payload}).status_code == 302
 
-    def status_cells():
+    def status_cell():
         editor = BeautifulSoup(client.get(editor_url).data, 'html.parser')
-        lists = BeautifulSoup(client.get('/riders/bulk-editor').data, 'html.parser')
-        return [editor.select_one('[aria-label="List status"]'), lists.select_one('tbody td:nth-child(4)')]
+        return editor.select_one('[aria-label="List status"]')
 
     save_changes(72)
-    assert all(cell.select_one('.badge').get_text(strip=True) == 'Draft' for cell in status_cells())
+    assert status_cell().select_one('.badge').get_text(strip=True) == 'Draft'
     assert client.post(base + 'submit-for-approval').status_code == 302
-    assert all(cell.select_one('[title="Approval pending"]') for cell in status_cells())
+    assert status_cell().select_one('[title="Approval pending"]')
     save_changes(73)
-    assert all(cell.select_one('.badge').get_text(strip=True) == 'Draft' for cell in status_cells())
+    assert status_cell().select_one('.badge').get_text(strip=True) == 'Draft'
 
 
 def test_attribute_list_uses_list_approval(app, client, draft_context, monkeypatch):
@@ -126,21 +118,7 @@ def test_attribute_list_uses_list_approval(app, client, draft_context, monkeypat
         db.session.get(User, user_id).roles = [Role.query.filter_by(name='admin').one()]
         db.session.commit()
 
-    new_page = client.get('/riders/bulk-editor/new?list_type=attribute&list_name=Birthdates&list_search_rider=Test')
-    markup = BeautifulSoup(new_page.data, 'html.parser')
-    assert [cell.get_text(strip=True) for cell in markup.select('thead th')] == [
-        '', 'Name', 'Team', 'Country', 'Rider ID', 'FirstCycling ID', 'Birth Date', 'Height', 'Weight',
-    ]
-    assert markup.select_one('.stat-col') is None
-    form = markup.select_one('#new-list-form')
-    assert form.select_one('#list-type option[selected]').get_text(strip=True) == 'Attribute List'
-    add_rider = markup.select_one('tbody button[name="rider_id"]')
-    assert add_rider['form'] == form['id'] and add_rider.has_attr('formnovalidate')
-    created = client.post(form['action'], data={
-        'rider_id': add_rider['value'],
-        'list_type': form.select_one('#list-type option[selected]')['value'],
-        'list_name': form.select_one('#list-name')['value'],
-    })
+    created = client.post(endpoint, data={'rider_id': 1, 'list_type': 'attribute', 'list_name': 'Birthdates'})
     assert created.status_code == 302
 
     def editor():
@@ -183,19 +161,15 @@ def test_attribute_list_uses_list_approval(app, client, draft_context, monkeypat
     assert b'Approve this change together with its Attribute List' in blocked.data
     with engines[0].connect() as conn:
         assert conn.execute(text('SELECT birth_date FROM rider WHERE id=1')).scalar_one() is None
-    review = BeautifulSoup(client.get('/riders/review?tab=attributes').data, 'html.parser')
+    review = BeautifulSoup(client.get('/review?object=rider&tab=attributes').data, 'html.parser')
     assert review.select_one(f'form[action$="/review/{change_id}/approve"]') is None
-    assert review.find('a', string='Review list') is not None
+    assert review.find('a', string='Review list')['href'].endswith('/data-manager/batches/1')
     assert client.post('/stats-editor/lists/1/toggle-rider', data={'rider_id': 1, 'is_checked': '0'}).status_code == 409
     approve_form = editor().find('button', string='Approve List').find_parent('form')
     assert client.post(approve_form['action']).status_code == 302
     assert editor().select_one('[aria-label="List status"]').get_text(strip=True) == 'Approved'
     with engines[0].connect() as conn:
         assert conn.execute(text('SELECT birth_date FROM rider WHERE id=1')).scalar_one() == 20000102
-    lists = client.get('/riders/bulk-editor?list_type=attribute')
-    markup = BeautifulSoup(lists.data, 'html.parser')
-    assert [cell.get_text(strip=True) for cell in markup.select('tbody td')[2:]] == ['Attribute List', 'Approved', '1', '1']
-    assert b'Verified birthdates' not in client.get('/riders/bulk-editor?list_type=stat').data
 
 
 @pytest.fixture
@@ -279,7 +253,7 @@ def test_attribute_list_bulk_approval_checks_every_field_permission(app, client,
         db.session.delete(permission)
         db.session.commit()
     try:
-        page = BeautifulSoup(client.get('/riders/bulk-editor?tab=editor&list_id=1').data, 'html.parser')
+        page = BeautifulSoup(client.get('/data-manager/batches/1').data, 'html.parser')
         assert page.find('button', string='Approve List').has_attr('disabled')
         assert client.post('/stats-editor/lists/1/approve-attributes').status_code == 403
         with engines[0].connect() as conn:
@@ -330,13 +304,12 @@ def test_draft_creation_and_rename_permissions(app, client, draft_context, role)
         user = db.session.get(User, user_id)
         user.roles = [Role.query.filter_by(name=role).one()]
         db.session.commit()
-    assert client.get('/riders/bulk-editor/new').status_code == 403
     assert client.post('/stats-editor/lists/create', data={'rider_id': 1}).status_code == 403
     assert client.post('/stats-editor/lists/1/rename', data={'list_name': 'Denied'}).status_code == 403
 
 
 def test_anonymous_draft_actions_require_login(client):
-    for method, path in [('get', '/riders/bulk-editor/new'),
+    for method, path in [('get', '/data-manager/batches/1'),
                          ('post', '/stats-editor/lists/create'),
                          ('post', '/stats-editor/lists/1/rename'),
                          ('post', '/stats-editor/lists/1/approve-attributes')]:
@@ -345,56 +318,27 @@ def test_anonymous_draft_actions_require_login(client):
         assert '/login' in response.location
 
 
-def test_bulk_tabs_filters_and_query_selected_editor(client, draft_context):
+def test_bulk_editor_is_removed_and_existing_batch_opens_in_data_manager(client, draft_context):
     namespaces, engines, user_id = draft_context
     with engines[0].begin() as conn:
-        conn.execute(text('''INSERT INTO rider_list (list_name,season_year,gender,created_by_id)
-            VALUES ('Alpha list',2026,'Men',:user),('Beta list',2026,'Men',NULL)'''), {'user': user_id})
+        conn.execute(text("""INSERT INTO rider_list (list_name, season_year, gender, created_by_id)
+            VALUES ('Existing list', 2026, 'Men', :user)"""), {'user': user_id})
         conn.execute(text('INSERT INTO rider_list_item (rider_list_id,rider_id) VALUES (1,1)'))
-    page = client.get('/riders/bulk-editor')
-    markup = BeautifulSoup(page.data, 'html.parser')
-    assert [heading.get_text(strip=True) for heading in markup.find_all('h2')].count('Bulk Editor') == 1
-    assert b'Make changes to rider stats' in page.data
-    tabs = markup.select_one('nav[aria-label="Bulk Editor sections"]')
-    assert [a.get_text(strip=True) for a in tabs.select('a')] == ['Lists', 'Editor']
-    assert tabs.select_one('.active').get_text() == 'Lists'
-    assert b'Start a List' not in page.data
-    assert markup.find('a', string='New list') is None
-    for query, expected in [('list_name=beta', ['Beta list']),
-                            (f'creator_id={user_id}', ['Alpha list']),
-                            ('list_type=stat', ['Alpha list', 'Beta list']),
-                            ('list_type=attribute', []),
-                            (f'creator_id={user_id}&list_name=Beta', [])]:
-        markup = BeautifulSoup(client.get('/riders/bulk-editor?' + query).data, 'html.parser')
-        assert sorted(a.get_text(strip=True) for a in markup.select('table tbody td:first-child a')) == expected
-    page = client.get('/riders/bulk-editor?tab=editor&list_id=1')
-    assert page.status_code == 200
-    markup = BeautifulSoup(page.data, 'html.parser')
-    assert markup.select_one('nav[aria-label="Bulk Editor sections"] .active').get_text() == 'Editor'
-    assert markup.find('h2', string='Bulk Editor') is not None
-    assert b'Make changes to rider stats' in page.data
-    assert b'Test Rider' in page.data
-    assert markup.select_one('#list-type').has_attr('disabled')
-    headings = [heading.get_text(strip=True) for heading in markup.select('h3, h4, h5')]
-    assert headings.index('List Attributes') < headings.index('Add Riders To List') < headings.index('Rider List')
-    new_list_url = markup.find('a', string='New list')['href']
-    assert 'list_id=' not in new_list_url
-    search = markup.select_one('#rider-search-form')
-    assert search.select_one('input[name="list_id"]')['value'] == '1'
-    assert search.select_one('input[name="tab"]')['value'] == 'editor'
-    new_list = client.get(new_list_url)
-    assert new_list.status_code == 200
-    assert b'>Bulk Editor</h2>' in new_list.data and b'Make changes to rider stats' in new_list.data
-    markup = BeautifulSoup(new_list.data, 'html.parser')
-    assert markup.select_one('#new-list-form #list-name')['value'] == ''
-    assert [option['value'] for option in markup.select('#new-list-form #list-type option')] == ['stat']
-    assert not markup.select_one('#new-list-form').select('#rider-search-form')
-    created = client.post(markup.select_one('#new-list-form')['action'], data={'list_name': 'New list', 'list_type': 'stat'})
-    assert created.status_code == 302
-    assert b'No riders found in this list.' in client.get(created.location).data
-    assert client.get('/riders/bulk-editor?tab=editor&list_id=999').status_code == 404
-    assert client.get('/riders/bulk-editor?tab=editor&list_id=invalid').status_code == 404
-    assert client.get(f'/n/{namespaces[0].slug}/riders/bulk-editor?tab=editor&list_id=1').status_code == 200
+
+    for prefix in ('', f'/n/{namespaces[0].slug}'):
+        assert client.get(prefix + '/riders/bulk-editor?tab=lists').status_code == 404
+        assert client.get(prefix + '/riders/bulk-editor/new').status_code == 404
+        old_batch = client.get(prefix + '/riders/bulk-editor?tab=editor&list_id=1')
+        assert old_batch.status_code == 302 and old_batch.location == prefix + '/data-manager/batches/1'
+        markup = BeautifulSoup(client.get(prefix + '/data-manager/batches/1').data, 'html.parser')
+        assert markup.find('h2', string='Stat edit batch')
+        assert not markup.select('nav[aria-label="Bulk Editor sections"], #new-list-form')
+        assert 'Test Rider' in markup.get_text()
+        assert markup.select_one('#list-type').has_attr('disabled')
+        assert markup.select_one('#rider-search-form')['action'].endswith('/data-manager/batches/1')
+
+    assert client.get('/data-manager/batches/999').status_code == 404
+    assert client.get('/stats-editor/lists/1').status_code == 200
 
 
 def test_approved_list_is_read_only_and_namespace_isolated(client, draft_context, monkeypatch):
@@ -406,7 +350,7 @@ def test_approved_list_is_read_only_and_namespace_isolated(client, draft_context
             conn.execute(text('''INSERT INTO stat_changes
                 (stat_list_id,rider_id,stat_name,original_value,final_value,delta_value,is_approved,is_confilict_override)
                 VALUES (1,1,'mo',70,72,2,:approved,FALSE)'''), {'approved': index == 0})
-    markup = BeautifulSoup(client.get('/riders/bulk-editor?tab=editor&list_id=1').data, 'html.parser')
+    markup = BeautifulSoup(client.get('/data-manager/batches/1').data, 'html.parser')
     assert 'approved and read-only' in markup.get_text()
     assert markup.select_one('#rider-search-form') is None
     assert markup.select_one('#stat-delta-form') is None

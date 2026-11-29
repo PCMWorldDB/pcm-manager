@@ -10,6 +10,24 @@
     {%- endif -%}
 {%- endmacro %}
 
+{% macro rider_stat_table(stat_fields, label_prefix) %}
+<div class="table-responsive">
+    <table class="table table-sm table-striped align-middle mb-0 rider-stat-table" aria-labelledby="rider-stats-title">
+        <tbody>
+            {% for pair in stat_fields|batch(2) %}
+            <tr>
+                {% for stat_key in pair %}
+                {% set label_id = label_prefix ~ '-' ~ stat_key %}
+                <th id="{{ label_id }}">{{ stat_key|upper }}</th>
+                {{ caller(stat_key, label_id) }}
+                {% endfor %}
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endmacro %}
+
 {% macro stat_value_styles() %}
 /* Stat value background color classes */
 .table td.stat-value[class*="range-"] {

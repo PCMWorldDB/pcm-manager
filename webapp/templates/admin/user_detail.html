@@ -2,15 +2,16 @@
 
 {% block title %}User: {{ user.username }}{% endblock %}
 
+{% block page_heading %}
+<h1>👤 User: {{ user.username }}</h1>
+<a href="{{ url_for('web.admin_users') }}" class="btn btn-outline-secondary btn-sm">
+    ← Back to Users
+</a>
+{% endblock %}
+
 {% block content %}
 <div class="container mt-4">
     <div class="card mb-3">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-            <h4 class="mb-0">👤 User: {{ user.username }}</h4>
-            <a href="{{ url_for('web.admin_users') }}" class="btn btn-light btn-sm">
-                ← Back to Users
-            </a>
-        </div>
         <div class="card-body">
             <div class="row">
                 <div class="col-md-6">
@@ -19,7 +20,7 @@
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         {% if user.is_active %}
                             <span class="badge bg-success">Active</span>
-                            <button type="submit" class="btn btn-sm btn-warning ms-2">Deactivate</button>
+                            <button type="submit" class="btn btn-sm btn-danger ms-2">Deactivate</button>
                         {% else %}
                             <span class="badge bg-danger">Inactive</span>
                             <button type="submit" class="btn btn-sm btn-success ms-2">Activate</button>
@@ -63,7 +64,7 @@
                     </button>
                     <p class="text-muted small mb-0 mt-2">Password reset is disabled for superadmin accounts.</p>
                 {% else %}
-                <a href="{{ url_for('web.admin_user_reset_password', user_id=user.id) }}" class="btn btn-sm btn-outline-primary">
+                <a href="{{ url_for('web.admin_user_reset_password', user_id=user.id) }}" class="btn btn-sm btn-outline-secondary">
                     🔑 Reset Password
                 </a>
                 {% endif %}
@@ -82,7 +83,7 @@
                             placeholder="Numeric Discord user ID"
                             inputmode="numeric"
                         >
-                        <button type="submit" class="btn btn-outline-primary">Save</button>
+                        <button type="submit" class="btn btn-success">Save</button>
                     </div>
                     {% if user.discord_user_id %}
                         <small class="text-muted">Clear the field and save to remove Discord recovery.</small>
@@ -95,7 +96,7 @@
     </div>
 
     <div class="card mb-3">
-        <div class="card-header bg-secondary text-white">
+        <div class="card-header">
             <h5 class="mb-0">🎭 Roles</h5>
         </div>
         <div class="card-body">

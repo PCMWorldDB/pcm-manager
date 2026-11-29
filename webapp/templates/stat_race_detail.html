@@ -17,13 +17,6 @@ body > .container {
 #race-identifiers .attribute-inline-editor > summary svg {
     order: 1;
 }
-body.dark-mode #race-debug-modal {
-    --bs-modal-bg: #2d3748;
-    --bs-modal-color: #f1f5f9;
-    --bs-modal-border-color: #4a5568;
-    --bs-modal-header-border-color: #4a5568;
-    --bs-modal-footer-border-color: #4a5568;
-}
 body.dark-mode #race-debug-modal code { color: #bcd6f7; }
 body.dark-mode #race-debug-modal .nav-tabs {
     --bs-nav-link-color: #bcd6f7;
@@ -32,18 +25,6 @@ body.dark-mode #race-debug-modal .nav-tabs {
     --bs-nav-tabs-link-active-bg: #253142;
     --bs-nav-tabs-link-active-color: #f1f5f9;
     --bs-nav-tabs-link-active-border-color: #4a5568;
-}
-body.dark-mode #race-debug-modal .btn-close {
-    filter: invert(1) grayscale(100%) brightness(200%);
-}
-.panel-card {
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    margin-bottom: 20px;
-}
-.panel-card .card-body {
-    padding: 20px;
 }
 
 .result-status-future {
@@ -171,27 +152,13 @@ body.dark-mode #race-debug-modal .btn-close {
     background-color: #dc3545 !important;
     color: #ffffff !important;
 }
-body.dark-mode .panel-card {
-    background: #2d3748;
-    box-shadow: none;
-    border: 1px solid #4a5568;
-}
 
-body.dark-mode .results-table thead th {
-    border-color: #4b5563;
-}
-body.dark-mode #stage-selection .table,
-body.dark-mode #stage-selection .table td,
-body.dark-mode #stage-selection .table a,
 body.dark-mode .results-table thead th.sortable-col::after {
     color: #9ca3af;
 }
 body.dark-mode .results-table thead th.sortable-col.sort-asc::after,
 body.dark-mode .results-table thead th.sortable-col.sort-desc::after {
     color: var(--brand-primary-soft);
-}
-body.dark-mode .race-title-link {
-    color: #f3f4f6;
 }
 body.dark-mode .stat-input-row {
     background-color: #111827;
@@ -204,68 +171,67 @@ body.dark-mode .stat-input-row.has-stat-delta {
 
 {% endblock %}
 
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h2 class="mb-1 page-header-title">
-                {% if selected_stage %}
-            <a
-                class="race-title-link"
-                href="{{ url_for(detail_endpoint, race_id=detail_race_id, source=request.args.get('source')) }}">
-                {{ race.name or 'Race Detail' }}
-            </a>
-            {% else %}
-            {{ race.name or 'Race Detail' }}
-            {% endif %}
+{% block page_heading %}
+<h1 class="page-header-title">
+    {% if selected_stage %}
+    <a
+        class="race-title-link"
+        href="{{ url_for(detail_endpoint, race_id=detail_race_id, source=request.args.get('source')) }}">
+        {{ race.name or 'Race Detail' }}
+    </a>
+    {% else %}
+    {{ race.name or 'Race Detail' }}
+    {% endif %}
 
+    {% if selected_stage %}
+    <span class="text-muted">|</span>
+    <span>
+        Stage {{ selected_stage.stage_number or '?' }} - {{ (selected_stage.stage_start_location or '-') ~ ' to ' ~ (selected_stage.stage_end_location or '-') }}
+    </span>
+    {% endif %}
+
+    <span class="page-header-status" aria-label="Result status">
+        {% if result_state.is_result_saved %}
+        <span title="Race result downloaded">⬇️</span>
+        {% elif result_state.has_partial_stage_results %}
+        <span title="Stage results partially downloaded">🔄</span>
+        {% endif %}
+        {% if delta_change_count > 0 %}
+        <span title="Edits Saved">✏️</span>
+        {% endif %}
+        {% if scope_delta_status.approved_changes > 0 and scope_delta_status.unapproved_changes == 0 %}
+        <span class="text-success" title="Approved">☑</span>
+        {% elif scope_delta_status.unapproved_changes > 0 %}
+        <span title="Approval pending">⏳</span>
+        {% endif %}
+    </span>
+</h1>
+<div class="page-header-actions">
+    {% if has_fc %}<div>
+        <form method="post" action="{{ url_for('web.race_get_result', race_id=race.race_id) }}" class="d-inline-block get-result-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if selected_stage %}
-            <span class="text-muted">|</span>
-            <span>
-                Stage {{ selected_stage.stage_number or '?' }} - {{ (selected_stage.stage_start_location or '-') ~ ' to ' ~ (selected_stage.stage_end_location or '-') }}
-            </span>
+            <input type="hidden" name="stage_id" value="{{ selected_stage.id }}">
             {% endif %}
+            <button type="submit" class="btn btn-outline-secondary get-result-btn get-result-submit" {% if not can_download_stats or result_state.is_future_race %}disabled{% if not can_download_stats %} title="Get Result locked"{% endif %}{% endif %}>Get Result{% if not can_download_stats %} &#128274;{% endif %}</button>
+        </form>
+        {% if result_state.is_future_race %}
+        <div class="result-status-future mt-2 text-end">Available on race start date</div>
+        {% endif %}
+    </div>{% endif %}
+</div>
+{% endblock %}
 
-            <span class="page-header-status" aria-label="Result status">
-                {% if result_state.is_result_saved %}
-                <span title="Race result downloaded">⬇️</span>
-                {% elif result_state.has_partial_stage_results %}
-                <span title="Stage results partially downloaded">🔄</span>
-                {% endif %}
-                {% if delta_change_count > 0 %}
-                <span title="Edits Saved">✏️</span>
-                {% endif %}
-                {% if scope_delta_status.approved_changes > 0 and scope_delta_status.unapproved_changes == 0 %}
-                <span class="text-success" title="Approved">☑</span>
-                {% elif scope_delta_status.unapproved_changes > 0 %}
-                <span title="Approval pending">⏳</span>
-                {% endif %}
-            </span>
-        </h2>
-        {% set firstcycling_display %}{% if race_firstcycling_id %}<a href="https://firstcycling.com/race.php?r={{ race_firstcycling_id }}&amp;y={{ selected_namespace.database_year }}" target="_blank" rel="noopener noreferrer">{{ race_firstcycling_id }}</a>{% else %}-{% endif %}{% endset %}
-        {% set pcs_display %}{% if pcs_slug %}<a href="https://www.procyclingstats.com/race/{{ pcs_slug }}/{{ selected_namespace.database_year }}" target="_blank" rel="noopener noreferrer">{{ pcs_slug }}</a>{% else %}-{% endif %}{% endset %}
-        <div class="text-muted mb-0 d-flex flex-wrap gap-2 column-gap-4" id="race-identifiers">
-            <span>Race Id: <strong>{{ cdb_race.id if cdb_race else '-' }}</strong></span>
-            <div class="d-flex align-items-baseline gap-2" id="race-firstcycling-identifier">
-                {{ attribute_field('first_cycling_id', 'FirstCycling', firstcycling_display) }}
-            </div>
-            <div class="d-flex align-items-baseline gap-2" id="race-pcs-identifier">
-                {{ attribute_field('pcs_slug', 'PCS', pcs_display) }}
-            </div>
-        </div>
+{% block content %}
+{% set firstcycling_display %}{% if race_firstcycling_id %}<a href="https://firstcycling.com/race.php?r={{ race_firstcycling_id }}&amp;y={{ selected_namespace.database_year }}" target="_blank" rel="noopener noreferrer">{{ race_firstcycling_id }}</a>{% else %}-{% endif %}{% endset %}
+{% set pcs_display %}{% if pcs_slug %}<a href="https://www.procyclingstats.com/race/{{ pcs_slug }}/{{ selected_namespace.database_year }}" target="_blank" rel="noopener noreferrer">{{ pcs_slug }}</a>{% else %}-{% endif %}{% endset %}
+<div class="text-muted mb-3 d-flex flex-wrap gap-2 column-gap-4" id="race-identifiers">
+    <span>Race Id: <strong>{{ cdb_race.id if cdb_race else '-' }}</strong></span>
+    <div class="d-flex align-items-baseline gap-2" id="race-firstcycling-identifier">
+        {{ attribute_field('first_cycling_id', 'FirstCycling', firstcycling_display) }}
     </div>
-    <div class="page-header-actions">
-        {% if has_fc %}<div>
-            <form method="post" action="{{ url_for('web.race_get_result', race_id=race.race_id) }}" class="d-inline-block get-result-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                {% if selected_stage %}
-                <input type="hidden" name="stage_id" value="{{ selected_stage.id }}">
-                {% endif %}
-                <button type="submit" class="btn btn-outline-primary get-result-btn get-result-submit" {% if not can_download_stats or result_state.is_future_race %}disabled{% if not can_download_stats %} title="Get Result locked"{% endif %}{% endif %}>Get Result{% if not can_download_stats %} &#128274;{% endif %}</button>
-            </form>
-            {% if result_state.is_future_race %}
-            <div class="result-status-future mt-2 text-end">Available on race start date</div>
-            {% endif %}
-        </div>{% endif %}
+    <div class="d-flex align-items-baseline gap-2" id="race-pcs-identifier">
+        {{ attribute_field('pcs_slug', 'PCS', pcs_display) }}
     </div>
 </div>
 
@@ -276,7 +242,7 @@ body.dark-mode .stat-input-row.has-stat-delta {
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="text-nowrap" for="link-fc-race">FirstCycling ID</label>
         <input class="form-control form-control-sm" id="link-fc-race" name="firstcycling_id" type="number" min="1" max="2147483647" value="{{ race_firstcycling_id or '' }}">
-        <button class="btn btn-outline-primary btn-sm" type="submit">Save</button>
+        <button class="btn btn-success btn-sm" type="submit">Save</button>
     </form>
     {% endif %}
     {% if can_link_race_cdb %}
@@ -284,7 +250,7 @@ body.dark-mode .stat-input-row.has-stat-delta {
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label class="text-nowrap" for="link-cdb-race">CDB ID</label>
         <input class="form-control form-control-sm" id="link-cdb-race" name="cdb_id" type="number" min="1" max="2147483647" value="{{ cdb_race.id if cdb_race else '' }}" required>
-        <button class="btn btn-outline-primary btn-sm text-nowrap" type="submit">Link CDB Race</button>
+        <button class="btn btn-success btn-sm text-nowrap" type="submit">Link CDB Race</button>
     </form>
     {% endif %}
 </div>
@@ -294,7 +260,7 @@ body.dark-mode .stat-input-row.has-stat-delta {
     <div class="card-body">
         <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
             <h5 class="mb-0">Race Details</h5>
-            <button class="btn btn-secondary text-white" type="button" data-bs-toggle="modal" data-bs-target="#race-debug-modal" aria-label="Debug race attributes" title="Debug race attributes">
+            <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#race-debug-modal" aria-label="Debug race attributes" title="Debug race attributes">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m8 2 2 2m6-2-2 2M9 7V6a3 3 0 0 1 6 0v1M12 11v9"/>
                     <path d="M18 11a6 6 0 0 0-12 0v3a6 6 0 0 0 12 0v-3ZM2 13h4m12 0h4M3 5l4 4m10 0 4-4M3 21l4-4m10 0 4 4"/>
@@ -478,7 +444,7 @@ body.dark-mode .stat-input-row.has-stat-delta {
                     <input type="hidden" name="stage_id" value="{{ selected_stage.id }}">
                     {% endif %}
                     <input type="hidden" name="changes_json" id="stat-delta-changes-json" value="">
-                    <button type="submit" class="btn btn-primary" id="save-stat-delta-btn" disabled>Save{% if not can_update_stats %} &#128274;{% endif %}</button>
+                    <button type="submit" class="btn btn-success" id="save-stat-delta-btn" disabled>Save{% if not can_update_stats %} &#128274;{% endif %}</button>
                 </form>
                 {% if not selected_stage %}
                 <form method="post" action="{{ url_for('web.race_submit_for_approval', race_id=race.race_id) }}" class="mb-0">
@@ -559,7 +525,7 @@ body.dark-mode .stat-input-row.has-stat-delta {
                                 </button>
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-primary conflict-resolution-btn ms-1"
+                                    class="btn btn-sm btn-outline-secondary conflict-resolution-btn ms-1"
                                     data-rider-id="{{ conflict.first_cycling_rider_id }}"
                                     data-stat-name="{{ conflict.stat_code }}"
                                     data-resolution="your_edit"
@@ -981,8 +947,6 @@ document.addEventListener('DOMContentLoaded', function () {
             changesInput.value = JSON.stringify(changes);
             saveButton.disabled = true;
             saveButton.textContent = 'Saving...';
-            saveButton.classList.remove('btn-primary');
-            saveButton.classList.add('btn-secondary');
             saveHint.textContent = 'Saving changes...';
         });
     }
@@ -1071,8 +1035,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
             submitButton.disabled = true;
             submitButton.textContent = 'Saving...';
-            submitButton.classList.remove('btn-outline-primary');
-            submitButton.classList.add('btn-secondary');
         });
     });
 });

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% from '_stat_value.html' import stat_value_styles %}
+{% block title %}{{ group.name }} - Data Manager - WDB{% endblock %}
+{% block styles %}
+    .external-group-toggle {
+        min-width: 64px;
+    }
+    .external-call-rows > tr {
+        font-size: .9rem;
+    }
+    {% if group.object_type == 'rider' %}
+    {{ stat_value_styles() }}
+    {% include '_rider_table_styles.html' %}
+    {% endif %}
+{% endblock %}
+{% set is_open = group.status == 'open' %}
+
+{% block page_heading %}
+<h1>{{ group.name }}</h1>
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <a href="{{ url_for('web.data_manager_index', status=group.status) }}">← Data Manager</a>
+    {% if is_open and can_manage %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('web.riders' if group.object_type == 'rider' else 'web.races') }}">Browse {{ group.object_type }}s to add</a>
+    {% endif %}
+    {% if can_close %}
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-success" name="action" value="{{ 'done' if is_open else 'reopen' }}">{{ 'Mark Done' if is_open else 'Reopen group' }}</button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <span class="badge {{ 'bg-secondary' if is_open else 'bg-success' }}">{{ group.status|capitalize }}</span>
+    <span class="ms-2">{{ targets|length }} {{ group.object_type }}{{ 's' if targets|length != 1 else '' }}</span>
+</div>
+
+<nav class="nav nav-tabs mb-3" aria-label="Group sections">
+    <button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#data-group-records">Records</button>
+    <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#data-group-runs">External Calls</button>
+    {% if batches or batch_types %}<button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#data-group-batches">Edit</button>{% endif %}
+    <button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#data-group-activity">Activity</button>
+</nav>
+<div class="tab-content">
+<section id="data-group-records" class="tab-pane active">
+    {% if group.object_type == 'rider' %}
+    {% set data_manager_rider_table = true %}
+    {% set can_select_riders = is_open and (can_manage or methods or batch_types) %}
+    {% set rider_actions_template = '_data_manager_rider_actions.html' %}
+    {% include '_rider_table.html' %}
+    {% else %}
+    {% set selectable = is_open and (can_manage or methods) %}
+    {% if targets %}
+    <form method="post" id="data-manager-records-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="request_key" value="{{ request_key }}">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <label for="data-manager-record-filter">Find {{ group.object_type }}s</label>
+            <input type="search" id="data-manager-record-filter" class="form-control form-control-sm w-auto">
+            {% if selectable %}
+            <span id="data-manager-selected-count" class="small text-muted" role="status">0 selected</span>
+            <button type="button" id="data-manager-clear-selection" class="btn btn-outline-secondary btn-sm">Clear selection</button>
+            {% endif %}
+        </div>
+        {% if selectable %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            {% if methods %}
+            <label for="fetch-method" class="visually-hidden">Fetch method</label>
+            <select id="fetch-method" name="method" class="form-select form-select-sm w-auto">
+                {% for key, label in methods.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-success btn-sm" name="action" value="fetch">Fetch selected</button>
+            {% endif %}
+            {% if can_manage %}<button class="btn btn-danger btn-sm ms-auto" name="action" value="remove">Remove selected</button>{% endif %}
+        </div>
+        {% endif %}
+        <div class="table-wrapper">
+            <table class="table table-hover align-middle">
+                <thead><tr>
+                    {% if selectable %}<th scope="col"><input type="checkbox" id="data-manager-select-all" class="form-check-input" aria-label="Select up to 250 records"></th>{% endif %}
+                    <th scope="col">Race</th>
+                    <th scope="col">Results source</th>
+                </tr></thead>
+                <tbody>
+                {% for kind, id in targets %}
+                {% set record = records.get((kind, id)) %}
+                <tr data-group-record>
+                    {% if selectable %}<td><input type="checkbox" name="target" value="{{ kind }}:{{ id }}" class="form-check-input" aria-label="Select {{ record.name if record else '#' ~ id }}"></td>{% endif %}
+                    <th scope="row">{% if record %}<a href="{{ record.href }}">{{ record.name }}</a>{% else %}{{ group.object_type|capitalize }} #{{ id }} <span class="text-muted">(unavailable)</span>{% endif %}</th>
+                    <td>{{ record.issue or 'FirstCycling' if record else '—' }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
+    {% else %}
+    <p class="text-muted">This group has no records. Use the selection actions on the {{ group.object_type|capitalize }}s page to add them.</p>
+    {% endif %}
+    {% endif %}
+</section>
+
+<section id="data-group-runs" class="tab-pane">
+    {% if run_page.items %}
+    <a class="btn btn-outline-secondary btn-sm mb-3" href="{{ url_for('web.data_manager_group', group_id=group.id, run_page=run_page.page, _anchor='data-group-runs') }}">Refresh external calls</a>
+    {% set external_group_items = run_page.items %}
+    {% include '_external_groups_table.html' %}
+    {% if run_page.pages > 1 %}
+    <nav class="d-flex align-items-center gap-3 mt-3" aria-label="External call group pages">
+        {% if run_page.has_prev %}<a href="{{ url_for('web.data_manager_group', group_id=group.id, run_page=run_page.prev_num, _anchor='data-group-runs') }}">Previous</a>{% endif %}
+        <span>Page {{ run_page.page }} of {{ run_page.pages }}</span>
+        {% if run_page.has_next %}<a href="{{ url_for('web.data_manager_group', group_id=group.id, run_page=run_page.next_num, _anchor='data-group-runs') }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <p class="text-muted">No external calls to show.</p>
+    {% endif %}
+</section>
+
+<section id="data-group-batches" class="tab-pane">
+    {% if batches %}
+    <div class="table-wrapper">
+        <table class="table table-hover align-middle">
+            <thead><tr><th scope="col">Batch</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col">Created by</th></tr></thead>
+            <tbody>
+            {% for batch in batches %}
+            <tr>
+                <th scope="row"><a href="{{ url_for('web.data_manager_batch', list_id=batch.id) }}">{{ batch.list_name }} #{{ batch.id }}</a></th>
+                <td>{{ 'Stats' if batch.list_type == 'stat' else 'Attributes' }}</td>
+                <td>{{ batch.review_status }}</td>
+                <td>{{ actors.get(batch.created_by_id, 'Unknown user') }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-muted">No edit batches. Select riders on the Records tab to create one.</p>
+    {% endif %}
+</section>
+
+<section id="data-group-activity" class="tab-pane">
+    {% if group.description %}<p>{{ group.description }}</p>{% endif %}
+    <ul class="list-group list-group-flush">
+    {% for event in events %}
+    <li class="list-group-item">
+        {{ actors.get(event.actor_id, 'Unknown user') }} · {{ {'created': 'Created group', 'added': 'Added records', 'removed': 'Removed records', 'done': 'Marked Done', 'reopened': 'Reopened group', 'batch created': 'Created edit batch', 'cancelled run': 'Cancelled fetch run', 'approved attrs': 'Approved attributes', 'approved stats': 'Approved stat changes'}.get(event.action, event.action) }}
+        {% if event.record_count is not none %} ({{ event.record_count }}){% endif %}
+        <span class="small text-muted"> · {{ event.occurred_at.strftime('%Y-%m-%d %H:%M') }} UTC</span>
+    </li>
+    {% endfor %}
+    </ul>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script src="{{ url_for('static', filename='js/data_manager.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-external-calls') }}"></script>
+{% endblock %}

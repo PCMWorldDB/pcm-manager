@@ -60,20 +60,35 @@ def integration_data(app):
         db.session.commit()
 
 
-def test_api_audit_adds_unique_provider_endpoint_types(app, integration_data):
-    _, _, (group_id, _, _, _), _ = integration_data
+def test_fc_teams_audit_keeps_individual_calls_out_of_the_group_summary(app, client, integration_data):
+    manager_id, _, (_, _, _, group_id), path = integration_data
+    endpoints = ('2026/teamOverview.json', 'team/38373.json', 'team/38373.json')
     with app.app_context():
+        group = db.session.get(ExternalCallTaskGroup, group_id)
+        group.workflow_type = 'fc_teams'
+        db.session.commit()
         api = FirstCyclingClient(api_path='synthetic', external_sync_log_id=group_id)
-        for endpoint in ('rider/123.json', 'team/456.json', 'rider/123.json'):
+        for endpoint in endpoints:
             api._record_api_call(
                 endpoint_path=endpoint, params={}, request_url=f'https://example.test/synthetic/{endpoint}',
                 attempt=1, max_attempts=1, outcome='success', duration_ms=1, http_status=200,
             )
-        db.session.expire_all()
-        group = db.session.get(ExternalCallTaskGroup, group_id)
-        assert set(group.sync_types) == {'firstcycling.rider/123.json', 'firstcycling.team/456.json'}
-        assert len(group.sync_types) == 2
-        assert group.workflow_type == 'fc_race_results'
+        tasks = ExternalCallTask.query.filter_by(task_group_id=group_id).order_by(ExternalCallTask.id).all()
+        assert [task.endpoint for task in tasks] == list(endpoints)
+        assert group.workflow_type == 'fc_teams'
+
+    with client.session_transaction() as session:
+        session['_user_id'] = str(manager_id)
+    detail = f'{path}/task-groups/{group_id}'
+    for sync_view in ('fc_teams', 'firstcycling.team/38373.json'):
+        response = client.get(f'{path}?sync_view={sync_view}')
+        assert response.status_code == 200
+        page = response.get_data(as_text=True)
+        assert f'href="{detail}"' in page
+        assert '<td>Teams</td>' in page
+        assert '<td>firstcycling.team/38373.json</td>' not in page
+        assert page.count('value="firstcycling.team/38373.json"') == 1
+    assert '<code>team/38373.json</code>' in client.get(detail).get_data(as_text=True)
 
 
 def test_task_groups_filters_and_detail(app, client, integration_data, monkeypatch):
@@ -95,6 +110,7 @@ def test_task_groups_filters_and_detail(app, client, integration_data, monkeypat
     assert f'href="{detail}/{fc_id}"' in page
     assert f'href="{detail}/{shared_id}"' in page
     assert 'Other namespace group' not in page
+    assert 'other-group-endpoint' not in page
 
     filtered = client.get(f'{path}?provider=pcs&status=running&priority=low&origin=scheduled').get_data(as_text=True)
     assert 'Selected namespace group' in filtered

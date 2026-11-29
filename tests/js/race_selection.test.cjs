@@ -31,7 +31,7 @@ function setup(t, saved, filters = 'all') {
 test('select all caps the group size, skips disabled races, and clears selection', (t) => {
     const {find, change} = setup(t);
     assert.equal(find('#fetch').disabled, true);
-    change('#select-all-races');
+    find('#select-all-races').click();
     assert.equal(find('[name="race_ids"]').value, '1,2');
     assert.equal(find('.race-select[value="4"]').checked, false);
     assert.equal(find('#select-all-races').indeterminate, true);
@@ -41,6 +41,25 @@ test('select all caps the group size, skips disabled races, and clears selection
     find('#clear-race-selection').click();
     assert.equal(find('[name="race_ids"]').value, '');
     assert.equal(find('#fetch').disabled, true);
+});
+
+test('a pointer click on an individual race checkbox toggles selection once', (t) => {
+    const {window, find} = setup(t);
+    const box = find('.race-select[value="1"]');
+    const selectAll = find('#select-all-races');
+    function clickCheckbox() {
+        box.dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true, button: 0, buttons: 1}));
+        box.dispatchEvent(new window.MouseEvent('pointerup', {bubbles: true, button: 0}));
+        box.click();
+    }
+    clickCheckbox();
+    assert.equal(box.checked, true);
+    assert.equal(find('[name="race_ids"]').value, '1');
+    assert.equal(selectAll.indeterminate, true);
+    clickCheckbox();
+    assert.equal(box.checked, false);
+    assert.equal(find('[name="race_ids"]').value, '');
+    assert.equal(selectAll.indeterminate, false);
 });
 
 test('saved selection discards disabled and missing races and resets after filtering', (t) => {

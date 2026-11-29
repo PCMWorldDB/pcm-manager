@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Data Manager - WDB{% endblock %}
+{% block page_heading %}
+<h1>Data Manager</h1>
+{% if not choosing and create_types %}
+<button type="button" class="btn btn-success" data-bs-toggle="collapse" data-bs-target="#new-data-group" aria-controls="new-data-group" aria-expanded="false">New group</button>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if not selected_namespace %}
+<p class="text-muted">Select a namespace to manage its data.</p>
+{% else %}
+{% if choosing %}
+{% if object_type == 'rider' and (current_user.is_superadmin or current_user.has_permission('teams', 'read')) %}
+<a class="d-inline-block mb-3" href="{{ url_for('web.riders') }}">← Riders</a>
+{% endif %}
+<h3 class="h5 mb-3">Add {{ targets|length }} selected {{ 'rider' if object_type == 'rider' else 'race' }}{{ 's' if targets|length != 1 else '' }}</h3>
+{% else %}
+<section class="panel-card card mb-3" aria-labelledby="group-filters-heading">
+    <div class="card-body">
+        <form method="get" action="{{ url_for('web.data_manager_index') }}" id="group-filters-form">
+            <div class="section-block mb-0">
+                <h5 class="section-title" id="group-filters-heading">Filter Groups</h5>
+                <div class="row g-3 align-items-end">
+                    <div class="col-sm-4 col-lg-3">
+                        <label for="group-status-filter" class="form-label">Status</label>
+                        <select id="group-status-filter" name="status" class="form-select">
+                            {% for value, label in [('open', 'Open'), ('done', 'Closed')] %}
+                            <option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% if types|length > 1 %}
+                    <div class="col-sm-4 col-lg-3">
+                        <label for="group-filter" class="form-label">Record type</label>
+                        <select id="group-filter" name="object_type" class="form-select">
+                            <option value="">All</option>
+                            {% for kind in types %}<option value="{{ kind }}"{% if kind == object_type %} selected{% endif %}>{{ kind|capitalize }}s</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+                    <div class="col-auto"><button class="btn btn-outline-secondary" type="submit">Filter</button></div>
+                </div>
+            </div>
+        </form>
+    </div>
+</section>
+{% endif %}
+
+{% if create_types %}
+<section id="new-data-group" class="{{ 'mb-4' if choosing else 'collapse mb-4' }}">
+    <h3 class="h5">New group</h3>
+    <form method="post" action="{{ url_for('web.data_manager_index') }}" class="row g-2 align-items-end">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="create">
+        {% if choosing %}
+        <input type="hidden" name="object_type" value="{{ object_type }}">
+        {% include '_data_manager_selection_input.html' %}
+        {% else %}
+        <div class="col-sm-3">
+            <label class="form-label" for="new-group-type">Record type</label>
+            <select id="new-group-type" name="object_type" class="form-select">
+                {% for kind in create_types %}<option value="{{ kind }}"{% if kind == object_type %} selected{% endif %}>{{ kind|capitalize }}s</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div class="col-sm">
+            <label for="new-group-name" class="form-label">Name</label>
+            <input id="new-group-name" name="name" class="form-control" maxlength="120" required>
+        </div>
+        <div class="col-sm">
+            <label for="new-group-description" class="form-label">Description (optional)</label>
+            <input id="new-group-description" name="description" class="form-control" maxlength="1000">
+        </div>
+        <div class="col-sm-auto"><button class="btn btn-success">{{ 'Create and add records' if choosing else 'Create group' }}</button></div>
+    </form>
+</section>
+{% endif %}
+
+{% if choosing and show_existing and groups %}
+<form method="post" action="{{ url_for('web.data_manager_index') }}" class="d-flex gap-2 flex-wrap align-items-center">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="add_to_group">
+    <input type="hidden" name="object_type" value="{{ object_type }}">
+    {% include '_data_manager_selection_input.html' %}
+    <label for="existing-data-group">Existing group</label>
+    <select id="existing-data-group" name="group_id" class="form-select w-auto" required>
+        {% for group in groups %}<option value="{{ group.id }}">{{ group.name }} ({{ group.record_count }})</option>{% endfor %}
+    </select>
+    <button class="btn btn-success">Add to group</button>
+</form>
+{% elif choosing and show_existing and not create_types %}
+<p class="text-muted">There are no open {{ object_type }} groups in this namespace.</p>
+{% elif not choosing and groups %}
+<div class="table-wrapper">
+    <table class="table table-hover align-middle">
+        <thead><tr><th scope="col">Group</th><th scope="col">Type</th><th scope="col">Records</th><th scope="col">Work status</th></tr></thead>
+        <tbody>
+        {% for group in groups %}
+        <tr>
+            <th scope="row"><a href="{{ url_for('web.data_manager_group', group_id=group.id) }}">{{ group.name }}</a></th>
+            <td>{{ group.object_type|capitalize }}</td>
+            <td>{{ group.record_count }}</td>
+            <td>
+                {% if group.id in pending %}<span class="badge bg-warning text-dark">Needs review</span>{% endif %}
+                {% for label in run_statuses.get(group.id, [])|sort %}<span class="badge bg-secondary">{{ label }}</span>{% endfor %}
+                {% if group.id not in pending and group.id not in run_statuses %}—{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% elif not choosing %}
+<p class="text-muted">No {{ 'closed' if status == 'done' else 'open' }} groups.</p>
+{% endif %}
+{% endif %}
+{% endblock %}

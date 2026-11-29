@@ -6,15 +6,6 @@
 body > .container {
     max-width: 1760px;
 }
-.panel-card {
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    margin-bottom: 20px;
-}
-.panel-card .card-body {
-    padding: 20px;
-}
 .summary-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(140px, 1fr));
@@ -25,10 +16,8 @@ body > .container {
     overflow-x: auto;
 }
 .summary-card {
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    background: #fafafa;
-    padding: 12px;
+    border-top: 1px solid var(--page-divider);
+    padding-block: 0.75rem;
 }
 .summary-label {
     font-size: 0.85rem;
@@ -67,14 +56,16 @@ body > .container {
     gap: 8px;
 }
 .lifecycle-step {
-    border: 1px solid #d1d5db;
     border-radius: 8px;
     padding: 10px 14px;
     min-width: 120px;
     text-align: center;
     font-weight: 600;
-    background: #f9fafb;
-    color: #374151;
+}
+.lifecycle-step:not(.btn) {
+    border: 1px solid var(--page-divider);
+    background: transparent;
+    color: var(--page-text);
 }
 .lifecycle-step-title {
     display: block;
@@ -86,17 +77,8 @@ body > .container {
     font-size: 0.72rem;
     font-weight: 500;
     line-height: 1.2;
-    color: #6b7280;
 }
-.lifecycle-step-btn {
-    cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.lifecycle-step-btn:hover {
-    border-color: var(--brand-primary);
-    background: var(--brand-primary-soft);
-}
-.lifecycle-step.active {
+.lifecycle-step:not(.btn).active {
     border-color: var(--brand-primary);
     background: var(--brand-primary-soft);
     color: var(--brand-primary);
@@ -109,17 +91,8 @@ body > .container {
     font-size: 1.1rem;
     color: #6b7280;
 }
-body.dark-mode .panel-card {
-    background: #2d3748;
-    box-shadow: none;
-    border: 1px solid #4a5568;
-}
-body.dark-mode .summary-card {
-    background: #1f2937;
-    border-color: #4b5563;
-}
 body.dark-mode .summary-label {
-    color: #9ca3af;
+    color: var(--page-text);
 }
 body.dark-mode .summary-value {
     color: #f3f4f6;
@@ -130,22 +103,10 @@ body.dark-mode .detail-label {
 body.dark-mode .detail-value {
     color: #f3f4f6;
 }
-body.dark-mode .lifecycle-step {
-    background: #1f2937;
-    border-color: #4b5563;
-    color: #e5e7eb;
-}
-body.dark-mode .lifecycle-step-btn:hover {
-    background: #374151;
-    border-color: var(--brand-primary-border);
-}
-body.dark-mode .lifecycle-step.active {
+body.dark-mode .lifecycle-step:not(.btn).active {
     background: var(--brand-primary);
     border-color: var(--brand-primary-border);
     color: #ffffff;
-}
-body.dark-mode .lifecycle-step-description {
-    color: #cbd5e1;
 }
 body.dark-mode .lifecycle-arrow {
     color: #9ca3af;
@@ -163,24 +124,24 @@ body.dark-mode .lifecycle-arrow {
 }
 {% endblock %}
 
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h2 class="mb-1">
-            {% if selected_release and active_tab != 'catalog' %}
-            {{ 'Release: ' ~ (selected_release.release_name) ~ ' - ' ~ (selected_release.version or '') }}
-            {% else %}
-            Releases
-            {% endif %}
-        </h2>
-        <p class="text-muted mb-0">Create and manage release packages for the selected namespace.</p>
-    </div>
-    {% if selected_release and active_tab != 'catalog' %}
-    <div>
-        <a class="btn btn-outline-secondary" href="{{ url_for('web.releases', tab='catalog') }}">Back to Releases</a>
-    </div>
-    {% endif %}
+{% block page_heading %}
+<div>
+    <h1>
+        {% if selected_release and active_tab != 'catalog' %}
+        {{ 'Release: ' ~ (selected_release.release_name) ~ ' - ' ~ (selected_release.version or '') }}
+        {% else %}
+        Releases
+        {% endif %}
+    </h1>
 </div>
+{% if selected_release and active_tab != 'catalog' %}
+<div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('web.releases', tab='catalog') }}">Back to Releases</a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block content %}
 
 {% if active_tab != 'catalog' and selected_release %}
 <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
@@ -188,9 +149,13 @@ body.dark-mode .lifecycle-arrow {
                 <li class="nav-item">
                     <a class="nav-link {% if active_tab == 'overview' %}active{% endif %} {% if not selected_release %}disabled{% endif %}" href="{{ url_for('web.releases', tab='overview', release_id=selected_release_id) if selected_release else '#' }}">Overview</a>
                 </li>
+                {% for tab, label in [('stats', 'Rider Stats'), ('attributes', 'Rider Attributes'), ('identity', 'Rider Identity'), ('other', 'Other CDB Changes')] %}
+                {% if tab != 'other' or has_other_changes %}
                 <li class="nav-item">
-                    <a class="nav-link {% if active_tab == 'stats' %}active{% endif %} {% if not selected_release %}disabled{% endif %}" href="{{ url_for('web.releases', tab='stats', release_id=selected_release_id) if selected_release else '#' }}">Stats</a>
+                    <a class="nav-link {% if active_tab == tab %}active{% endif %}" href="{{ url_for('web.releases', tab=tab, release_id=selected_release_id) }}">{{ label }}</a>
                 </li>
+                {% endif %}
+                {% endfor %}
             </ul>
 
             {% if active_tab != 'catalog' %}
@@ -241,7 +206,7 @@ body.dark-mode .lifecycle-arrow {
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h5 class="mb-0">Releases</h5>
-            <a class="btn btn-primary {% if not can_create_releases %}disabled{% endif %}" href="{{ url_for('web.releases', tab='create') }}" {% if not can_create_releases %}aria-disabled="true" title="Create Release locked"{% endif %}>Create Release{% if not can_create_releases %} &#128274;{% endif %}</a>
+            <a class="btn btn-success {% if not can_create_releases %}disabled{% endif %}" href="{{ url_for('web.releases', tab='create') }}" {% if not can_create_releases %}aria-disabled="true" title="Create Release locked"{% endif %}>Create Release{% if not can_create_releases %} &#128274;{% endif %}</a>
         </div>
         {% if releases %}
         <div class="table-wrapper">
@@ -250,7 +215,7 @@ body.dark-mode .lifecycle-arrow {
                     <tr>
                         <th>Name</th>
                         <th>Status</th>
-                        <th>Type</th>
+                        <th>Change Types</th>
                         <th>Version</th>
                         <th>Created</th>
                     </tr>
@@ -262,7 +227,7 @@ body.dark-mode .lifecycle-arrow {
                             <a href="{{ url_for('web.releases', tab='overview', release_id=release.id) }}"><strong>{{ release.release_name or '-' }}</strong></a>
                         </td>
                         <td>{{ release.status or '-' }}</td>
-                        <td>{{ release.release_type or '-' }}</td>
+                        <td>{{ release.change_type_labels or '—' }}</td>
                         <td>{{ release.version }}</td>
                         <td>{{ release.created_at or '-' }}</td>
                     </tr>
@@ -288,24 +253,15 @@ body.dark-mode .lifecycle-arrow {
                     <input id="release_name" name="release_name" type="text" class="form-control" placeholder="Optional display name">
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Version</label>
-                    <div class="form-control bg-light">{{ next_release_version }}</div>
-                </div>
-                <div class="col-12">
-                    <label class="form-label">Change Types</label>
-                    <div class="d-flex flex-wrap gap-3 pt-2">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="create_change_type_stats" name="included_change_types" value="stats_editor" checked>
-                            <label class="form-check-label" for="create_change_type_stats">Stats</label>
-                        </div>
-                    </div>
+                    <div class="form-label">Version</div>
+                    <div class="py-2 fw-semibold">{{ next_release_version }}</div>
                 </div>
                 <div class="col-12">
                     <label for="release_notes" class="form-label">Release Notes</label>
                     <textarea id="release_notes" name="release_notes" rows="3" class="form-control" placeholder="Optional notes"></textarea>
                 </div>
                 <div class="col-12 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary">Create Release</button>
+                    <button type="submit" class="btn btn-success">Create Release</button>
                     <a class="btn btn-outline-secondary" href="{{ url_for('web.releases', tab='catalog') }}">Back to Releases</a>
                 </div>
             </div>
@@ -325,7 +281,7 @@ body.dark-mode .lifecycle-arrow {
         {% set lifecycle_steps = ['draft', 'review', 'approved', 'published'] %}
         {% set lifecycle_labels = {'draft': 'Draft', 'review': 'Review', 'approved': 'Approve', 'published': 'Publish'} %}
         {% set lifecycle_descriptions = {
-            'draft': 'select changes to make',
+            'draft': 'preview approved changes',
             'review': 'create release files for review',
             'approved': 'approve release files',
             'published': 'distribute release files'
@@ -355,7 +311,7 @@ body.dark-mode .lifecycle-arrow {
                 {% set is_clickable = is_available_target and has_step_permission %}
                 <button
                     type="submit"
-                    class="lifecycle-step {% if is_current %}active{% elif is_clickable %}lifecycle-step-btn{% else %}disabled{% endif %}"
+                    class="lifecycle-step {% if is_current %}active{% elif is_clickable %}btn {{ 'btn-outline-secondary' if step == 'draft' else 'btn-success' }}{% else %}disabled{% endif %}"
                     name="status_target"
                     value="{{ step }}"
                     {% if not is_clickable %}disabled{% if is_available_target and not has_step_permission %} title="{{ lifecycle_labels[step] }} locked"{% endif %}{% endif %}
@@ -380,8 +336,8 @@ body.dark-mode .lifecycle-arrow {
                 <div class="detail-value">{{ selected_release.version }}</div>
             </div>
             <div>
-                <div class="detail-label">Type</div>
-                <div class="detail-value">{{ selected_release.release_type or '-' }}</div>
+                <div class="detail-label">Change Types</div>
+                <div class="detail-value">{{ change_type_labels or '—' }}</div>
             </div>
             <div class="detail-item--full">
                 <div class="detail-label">Release Notes</div>
@@ -395,7 +351,7 @@ body.dark-mode .lifecycle-arrow {
                         placeholder="Add release notes"
                         {% if not can_update_releases %}disabled{% endif %}>{{ selected_release.release_notes or '' }}</textarea>
                     <div class="mt-2">
-                        <button type="submit" class="btn btn-sm btn-primary" {% if not can_update_releases %}disabled title="Save Notes locked"{% endif %}>Save Notes{% if not can_update_releases %} &#128274;{% endif %}</button>
+                        <button type="submit" class="btn btn-sm btn-success" {% if not can_update_releases %}disabled title="Save Notes locked"{% endif %}>Save Notes{% if not can_update_releases %} &#128274;{% endif %}</button>
                     </div>
                 </form>
             </div>
@@ -409,22 +365,6 @@ body.dark-mode .lifecycle-arrow {
             </div>
         </div>
 
-        <div class="summary-card mt-3">
-            <div class="summary-label mb-2">Included Change Types</div>
-            <form method="post" action="{{ url_for('web.releases', tab='overview', release_id=selected_release.id) }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <input type="hidden" name="save_change_types" value="1">
-                <div class="d-flex flex-wrap gap-3">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="change_type_stats_overview" name="included_change_types" value="stats_editor" {% if selected_release.include_stats_editor_changes %}checked{% endif %} {% if not can_update_releases %}disabled{% endif %}>
-                        <label class="form-check-label" for="change_type_stats_overview">Stats Editor</label>
-                    </div>
-                </div>
-                <div class="mt-2">
-                    <button type="submit" class="btn btn-sm btn-primary" {% if not can_update_releases %}disabled title="Save Change Types locked"{% endif %}>Save Change Types{% if not can_update_releases %} &#128274;{% endif %}</button>
-                </div>
-            </form>
-        </div>
         {% else %}
         <p class="text-muted mb-0">Select a release from the Releases page.</p>
         {% endif %}
@@ -454,7 +394,7 @@ body.dark-mode .lifecycle-arrow {
                         <td>{{ file.created_at or '-' }}</td>
                         <td>{{ file.file_size_bytes or 0 }}</td>
                         <td>
-                            <a class="btn btn-sm btn-outline-primary" href="{{ url_for('web.release_file_download', release_id=selected_release.id, file_id=file.id) }}">Download</a>
+                            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.release_file_download', release_id=selected_release.id, file_id=file.id) }}">Download</a>
                         </td>
                     </tr>
                     {% endfor %}
@@ -471,7 +411,7 @@ body.dark-mode .lifecycle-arrow {
 {% if active_tab == 'stats' %}
 <div class="panel-card card">
     <div class="card-body">
-        <h5 class="mb-3">Stats Editor Changes</h5>
+        <h5 class="mb-3">Rider Stats</h5>
         <div class="summary-grid stats-summary-grid mb-3">
             <div class="summary-card">
                 <div class="summary-label">Race Results Included</div>
@@ -495,7 +435,7 @@ body.dark-mode .lifecycle-arrow {
             </div>
         </div>
         <hr>
-        <h6 class="mb-3">All Edits Since the Last Release</h6>
+        <h6 class="mb-3">Stat Approval Groups</h6>
         {% if stats_included_items %}
         <div class="table-wrapper">
             <table class="table table-sm table-striped align-middle mb-0">
@@ -536,13 +476,43 @@ body.dark-mode .lifecycle-arrow {
         {% endif %}
     </div>
 </div>
-{% else %}
+{% endif %}
 <div class="panel-card card">
     <div class="card-body">
-        <h5 class="mb-2 text-capitalize">{{ active_tab }}</h5>
-        <p class="text-muted mb-0">This section is coming soon.</p>
+        <h5 class="mb-3">{{ 'Changed CDB Fields' if active_tab == 'stats' else change_type_title }}</h5>
+        {% if change_rows %}
+        <div class="table-wrapper">
+            <table class="table table-sm table-striped align-middle mb-0">
+                <thead>
+                    <tr>
+                        {% if active_tab == 'other' %}<th scope="col">Change Type</th>{% endif %}
+                        <th scope="col">{{ 'Object ID' if active_tab == 'other' else 'Rider ID' }}</th>
+                        <th scope="col">Field</th>
+                        <th scope="col">CDB Table</th>
+                        <th scope="col">CDB Column</th>
+                        <th scope="col">Before</th>
+                        <th scope="col">After</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for change in change_rows %}
+                    <tr>
+                        {% if active_tab == 'other' %}<td>{{ change.change_type_label }}</td>{% endif %}
+                        <td>{{ change.entity_id }}</td>
+                        <td>{{ change.attribute_name|replace('_', ' ')|title }}</td>
+                        <td>{{ change.cdb_table }}</td>
+                        <td>{{ change.cdb_column }}</td>
+                        <td>{{ change.before_value if change.before_value is not none else '—' }}</td>
+                        <td>{{ change.after_value if change.after_value is not none else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">No approved CDB field changes in this category.</p>
+        {% endif %}
     </div>
 </div>
-{% endif %}
 {% endif %}
 {% endblock %}

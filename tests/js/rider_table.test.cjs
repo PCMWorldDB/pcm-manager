@@ -13,12 +13,13 @@ const rider = (id, extra = {}) => ({
     monitor_id: null, latest_check_at: null, days_since_last_race: null, ...extra,
 });
 const json = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
-function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit = 250} = {}) {
+function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit = 250, filters = true, rowActions = false} = {}) {
     const state = {view: 'stats', page: 1, per_page: 100, q: '', country: '', division: '', team: '',
         stat_key: '', stat_min: '', stat_max: '', identity_flag: '', activity_status: ''};
     const snapshot = {namespace_id: namespaceId, riders, updated_at: '2026-11-13T01:00:00Z'};
     const config = {state, stats: ['mo'], identityLabels: {unknown: 'PCS identity unknown', verified: 'PCS identity verified'},
-        namespaceId, storageKey: `riders-table:user:${namespaceId}`, snapshotUrl: '/n/alpha/riders/snapshot'};
+        namespaceId, storageKey: `riders-table:user:${namespaceId}`, snapshotUrl: '/n/alpha/riders/snapshot',
+        groupTable: !filters};
     const dom = new JSDOM(`<!doctype html><html><body>
         <form id="riders-filters-form">
             <input name="q" type="search"><input name="team" type="search">
@@ -30,7 +31,8 @@ function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit 
             <select name="activity_status"><option value="">All activity</option><option value="recent">Recent</option></select>
             <button id="reset-riders-filters" type="button">Reset</button>
         </form>
-        <h5 id="rider-table-title"></h5><span id="rider-result-count">Showing <span id="rider-result-start"></span>–<span id="rider-result-end"></span> of <span id="rider-result-total"></span></span>
+        ${filters ? '' : '<h5 id="rider-table-title"></h5>'}
+        <span id="rider-result-count">Showing <span id="rider-result-start"></span>–<span id="rider-result-end"></span> of <span id="rider-result-total"></span></span>
         <select id="per_page" form="riders-filters-form" name="per_page"><option value="50">50</option><option value="100" selected>100</option><option value="250">250</option></select>
         <button form="rider-selection-form" id="bulk-action" name="action" value="run_data_sync" disabled>Sync</button>
         <form id="rider-selection-form" data-limit="${limit}">
@@ -43,12 +45,23 @@ function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit 
             <p id="rider-snapshot-error" hidden></p>
             <table class="riders-table"><colgroup></colgroup><thead></thead><tbody></tbody></table>
         </form>
+        ${rowActions ? `<form id="rider-action-group-form" method="post"></form>
+        <form id="rider-action-fetch-form" method="post"></form>
+        <template id="rider-row-actions-template">
+            <details><summary>Actions &gt;</summary>
+                <button form="rider-action-group-form" name="rider_ids" value="0">Add to Data Manager Group</button>
+                <button form="rider-action-fetch-form" name="method" value="rider_data">Fetch &gt; All</button>
+                <button form="rider-action-fetch-form" name="method" value="firstcycling_only">Fetch &gt; FirstCycling</button>
+                <button form="rider-action-fetch-form" name="method" value="pcs.get_rider_profile">Fetch &gt; PCS</button>
+            </details>
+        </template>` : ''}
         <nav id="rider-pagination"></nav><p id="riders-empty" hidden></p>
         <script type="application/json" id="rider-snapshot">${json(snapshot)}</script>
         <script type="application/json" id="rider-table-config">${json(config)}</script>
     </body></html>`, {url: 'https://worlddb.test/n/alpha/riders', runScripts: 'outside-only'});
     t.after(() => dom.window.close());
     const {window} = dom;
+    if (!filters) window.document.getElementById('riders-filters-form').remove();
     const requests = [];
     window.fetch = async (...args) => {
         requests.push(args);
@@ -70,6 +83,47 @@ function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit 
     };
     return {window, find, change, select, requests, snapshot, config};
 }
+
+test('the shared table switches group views and refreshes without a filter form', async (t) => {
+    const {find, change, select, requests} = setup(t, {filters: false, saved: {q: 'unrelated'}});
+    assert.equal(find('tbody').rows.length, 2);
+    select(1);
+    change('#rider-view', 'identity');
+    assert.match(find('thead').textContent, /FirstCycling ID/);
+    assert.equal(find('.rider-select[value="1"]').checked, true);
+    change('#rider-view', 'attributes');
+    assert.match(find('thead').textContent, /Birth Date/);
+    change('#per_page', '50');
+    assert.equal(find('#per_page').value, '50');
+    find('#refresh-riders').click();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    assert.equal(find('#rider-snapshot-error').hidden, true);
+    assert.equal(find('[name="rider_ids"]').value, '1');
+    find('#group-select-all-riders').click();
+    assert.equal(find('[name="rider_ids"]').value, '1,2');
+});
+
+test('roster row actions target the same rider after switching views', (t) => {
+    const fetchUrl = '/n/alpha/riders/2/fetch-data';
+    const {find, change} = setup(t, {rowActions: true, riders: [
+        rider(1, {is_deleted: true}),
+        rider(2, {fetch_url: fetchUrl, fetch_methods: {'pcs.get_rider_profile': 'PCS'}}),
+    ]});
+    assert.equal(find('#rider-table-title'), null);
+    assert.equal(find('thead th:last-child').textContent, 'Actions');
+    assert.equal(find('tbody tr:first-child .rider-row-actions').childElementCount, 0);
+    change('#rider-view', 'attributes');
+    const menu = find('tbody tr:last-child .rider-row-actions details');
+    assert.equal(menu.open, false);
+    assert.equal(menu.querySelector('summary').getAttribute('aria-label'), 'Actions for Rider 2');
+    const [group, fetch] = menu.querySelectorAll('button');
+    assert.equal(group.value, '2');
+    assert.equal(group.form.id, 'rider-action-group-form');
+    assert.equal(fetch.value, 'pcs.get_rider_profile');
+    assert.equal(fetch.getAttribute('formaction'), fetchUrl);
+    assert.equal(find('#rider-selection-form [name="rider_ids"]').value, '');
+});
 
 test('identity flags use consistent severity dots', (t) => {
     const {find, change} = setup(t, {riders: [
@@ -125,6 +179,25 @@ test('8000 riders render one page; views and filters stay local with stable sele
     assert.equal(find('#rider-result-start').textContent, '1');
     assert.equal(find('#per_page').selectedOptions[0].textContent, '50');
     assert.equal(requests.length, 0);
+});
+
+test('a pointer click on a rider checkbox toggles selection once', (t) => {
+    const {find, window} = setup(t);
+    const box = find('.rider-select[value="1"]');
+    const payload = find('[name="rider_ids"]');
+    function clickCheckbox() {
+        box.dispatchEvent(new window.MouseEvent('pointerdown', {bubbles: true, button: 0, buttons: 1}));
+        box.dispatchEvent(new window.MouseEvent('pointerup', {bubbles: true, button: 0}));
+        box.click();
+    }
+    clickCheckbox();
+    assert.equal(box.checked, true);
+    assert.equal(payload.value, '1');
+    assert.equal(find('#bulk-action').disabled, false);
+    clickCheckbox();
+    assert.equal(box.checked, false);
+    assert.equal(payload.value, '');
+    assert.equal(find('#bulk-action').disabled, true);
 });
 
 test('selection cap, deleted riders, action enablement and refreshed drag targets', (t) => {

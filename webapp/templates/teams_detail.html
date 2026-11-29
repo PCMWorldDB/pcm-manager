@@ -174,45 +174,63 @@ document.addEventListener('DOMContentLoaded', function () {
 </script>
 {% endblock %}
 
-{% block content %}
-{% from '_attribute_editor.html' import attribute_field, additional_attributes with context %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h2 class="mb-1">
-            {{ team.team_name or ('Team #' ~ team.team_id) }}
-        </h2>
-        <p class="text-muted mb-0">Team detail and rider roster.</p>
-    </div>
-    <div>
-        <a class="btn btn-outline-secondary" href="{{ url_for('web.teams') }}">Back to Teams</a>
+{% from '_attribute_editor.html' import attribute_field, attribute_value, additional_attributes with context %}
+{% block page_heading %}
+<div>
+    <h2>
+        {{ team.team_name or ('Team #' ~ team.team_id) }}
+    </h2>
+    <div id="team-identifiers" class="text-muted d-flex flex-wrap align-items-baseline gap-2 column-gap-4">
+        <span id="team-cdb-id">Team Id: <strong>{{ team.team_id }}</strong></span>
+        <div id="team-abbreviation">
+            {{ attribute_value((attribute_field_map or {}).get('abbreviation'), team.abbreviation or '-', attribute_entity_type, attribute_entity_id, attribute_namespace_slug, can_edit_attributes) }}
+        </div>
     </div>
 </div>
+<div>
+    <a class="btn btn-outline-secondary" href="{{ url_for('web.teams') }}">Back to Teams</a>
+</div>
+{% endblock %}
+
+{% block content %}
 
 <div class="panel-card card">
     <div class="card-body">
         <h5 class="mb-3">Team Attributes</h5>
         <div class="object-attributes">
-            <div class="object-attribute">
-                <div class="object-attribute-label">CDB Team ID</div>
-                <div class="object-attribute-value">{{ team.team_id }}</div>
-            </div>
             {{ attribute_field('country_id', 'Country', team.nation_name or ('#' ~ team.country_id if team.country_id else '-')) }}
             {{ attribute_field('division_id', 'Division', team.division or ('#' ~ team.division_id if team.division_id else '-')) }}
-            {{ attribute_field('abbreviation', 'Abbreviation', team.abbreviation or '-') }}
-            <div class="object-attribute">
-                <div class="object-attribute-label">Ranking</div>
-                <div class="object-attribute-value">
-                    {% if team.ranking_rank %}
-                        #{{ team.ranking_rank }}
-                    {% else %}
-                        -
-                    {% endif %}
-                </div>
-            </div>
             {{ additional_attributes(['country_id', 'division_id', 'abbreviation']) }}
         </div>
     </div>
 </div>
+
+{% if firstcycling_team %}
+<div id="firstcycling-team" class="panel-card card">
+    <div class="card-body">
+        <h5 class="mb-3">FirstCycling</h5>
+        <div class="object-attributes">
+            {% for label, value in [
+                ('Team Name', firstcycling_team.team_name),
+                ('Season', firstcycling_team.team_year),
+                ('Country', firstcycling_team.nation_name),
+                ('Division', firstcycling_team.division),
+            ] %}
+            <div class="object-attribute">
+                <div class="object-attribute-label">{{ label }}</div>
+                <div class="object-attribute-value">{{ value or '-' }}</div>
+            </div>
+            {% endfor %}
+            {% if firstcycling_team.ranking_rank is not none %}
+            <div class="object-attribute">
+                <div class="object-attribute-label">{{ firstcycling_team.ranking_title or 'Ranking' }}</div>
+                <div class="object-attribute-value">#{{ firstcycling_team.ranking_rank }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <div class="panel-card card">
     <div class="card-body">

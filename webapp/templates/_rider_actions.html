@@ -1,0 +1,33 @@
+{% macro rider_action_forms(namespace_slug, can_add, can_fetch, return_to=none) %}
+{% if can_add %}
+<form id="rider-action-group-form" method="post"
+      action="{{ url_for('web.data_manager_index', namespace_slug=namespace_slug, object_type='rider') }}" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="choose_group">
+</form>
+{% endif %}
+{% if can_fetch %}
+<form id="rider-action-fetch-form" method="post" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if return_to %}<input type="hidden" name="return_to" value="{{ return_to }}">{% endif %}
+</form>
+{% endif %}
+{% endmacro %}
+
+{% macro rider_actions(rider_id, rider_name, can_add, methods, fetch_url=none) %}
+{% if can_add or methods %}
+<details>
+    <summary class="btn btn-outline-secondary btn-sm text-nowrap" aria-label="Actions for {{ rider_name }}">Actions &gt;</summary>
+    <div class="d-grid gap-1 mt-1">
+        {% if can_add %}
+        <button class="btn btn-outline-secondary btn-sm text-start" type="submit" form="rider-action-group-form"
+                name="rider_ids" value="{{ rider_id }}">Add to Data Manager Group</button>
+        {% endif %}
+        {% for method, label in methods.items() %}
+        <button class="btn btn-outline-secondary btn-sm text-start" type="submit" form="rider-action-fetch-form"
+                name="method" value="{{ method }}"{% if fetch_url %} formaction="{{ fetch_url }}"{% endif %}>Fetch &gt; {{ label }}</button>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}
+{% endmacro %}

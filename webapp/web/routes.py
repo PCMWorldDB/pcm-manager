@@ -15,22 +15,25 @@ import urllib.parse
 import urllib.request
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 from flask import render_template, redirect, url_for, flash, request, abort, current_app, session, make_response, send_file, g, jsonify
+from flask import send_from_directory
 from flask_login import login_user, logout_user, login_required, current_user
-from sqlalchemy import create_engine, text, Integer, func, or_
+from sqlalchemy import create_engine, text, Integer, func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import selectinload
 from werkzeug.exceptions import HTTPException, NotFound
 
 from webapp.web import web_bp
+from webapp.web import data_manager, namespace_review
 from webapp.web.race_catalog import unified_races, filter_races
 from webapp.web.race_detail import cdb_race_view, merge_race_view, pcs_result_scope
-from webapp.web.rider_views import ACTIVITY_FILTERS, ACTIVITY_CONDITIONS, RIDER_VIEWS, IDENTITY_FILTERS, IDENTITY_REVIEW_FILTERS, DEFAULT_IDENTITY_REVIEW_FLAGS, activity_sql, identity_flag_condition, filter_snapshot
+from webapp.web.rider_views import ACTIVE_RIDER, ACTIVITY_FILTERS, ACTIVITY_CONDITIONS, RIDER_VIEWS, IDENTITY_FILTERS, IDENTITY_REVIEW_FILTERS, DEFAULT_IDENTITY_REVIEW_FLAGS, activity_sql, identity_flag_condition, identity_review_condition, filter_snapshot
 from webapp.web.forms import (
     AdminPasswordResetForm,
     LoginForm,
@@ -45,6 +48,7 @@ from webapp.models import Action, ExternalCallTask, ExternalCallTaskGroup, RoleP
 from webapp.integrations.identity import MODELS as IDENTITY_MODELS, save_identity, publish_namespace_pairs
 from webapp.integrations.cdb import apply_updates_to_sqlite as _apply_release_updates_to_sqlite
 from webapp.integrations.cdb.converter import convert_sqlite_to_cdb as _convert_release_sqlite_to_cdb
+from webapp.integrations.cdb.converter import convert_cdb_to_sqlite as _convert_release_cdb_to_sqlite
 from webapp.integrations.discord import (
     notify_discord_race_stat_approved,
     notify_discord_race_stat_saved,
@@ -54,14 +58,19 @@ from webapp.integrations.discord import (
     test_discord_channel_permissions,
 )
 from webapp.integrations.firstcycling.api import FirstCyclingClient, FirstCyclingAPIError
+from webapp.integrations.firstcycling.rider_image import (
+    FC_RIDER_IMAGE_SYNC, rider_image_directory, rider_image_key, valid_image_year,
+)
 from webapp.models.main.firstcycling import FirstCyclingRider, FirstCyclingTeam
 from webapp.models.main.firstcycling import FirstCyclingRaceResult, FirstCyclingRaceStage
 from webapp.models.main.pcs import PcsRace, PcsRider, PcsRiderResult
 from webapp.integrations.pcs.race import RACE_ENDPOINT as PCS_RACE_ENDPOINT, parse_race_url
 from webapp.integrations.cdb import get_field_mapping
 from webapp.integrations.cdb.editability import get_editable_fields
-from webapp.integrations.cdb import attribute_changes, field_configuration
+from webapp.integrations.cdb import attribute_changes, field_configuration, release_changes
 from webapp.models.ns.field_configuration import FieldConfigurationAudit
+from webapp.models.ns.base import RiderList, RiderListItem, StatChange
+from webapp.models.ns.cdb import Race, Rider
 from webapp.integrations.cdb.rider_state import pcs_dob_identity_status, refresh_pending_flags
 from webapp.integrations.rider_checks import (
     ACTIVITY_CHECK, IDENTITY_CHECK, FC_RIDER_SYNC, PCS_RIDER_SYNC, PROFILE_ENDPOINT,
@@ -72,7 +81,7 @@ from webapp.extensions import db
 from webapp.models.main.user import TOKEN_INVITE, TOKEN_PASSWORD_RESET
 from webapp.security import validate_password_policy
 from webapp.worker import create_manual_external_group, run_external_sync_task, run_rider_check_now
-from webapp.worker import enqueue_group, replace_draft_requests, submit_external_group, cancel_external_group
+from webapp.worker import enqueue_group, submit_external_group, cancel_external_group
 from webapp.worker import RACE_RESULTS_ENDPOINT
 from webapp.web.wiki_content import find_wiki_page, find_wiki_section, load_wiki_page_content, load_wiki_sections
 from functools import wraps
@@ -357,16 +366,11 @@ EXTERNAL_SYNC_TYPE_LABELS = {
     'pcs.get_race': 'PCS Race',
     PCS_RIDER_SYNC: 'PCS Rider',
     FC_RIDER_SYNC: 'FC Rider',
+    FC_RIDER_IMAGE_SYNC: 'FC Rider Image',
     **RIDER_CHECK_JOBS,
 }
 
 EXTERNAL_SYNC_RUN_TYPES = ('fc_race_calendar', 'fc_teams', 'fc_riders', 'fc_race_results')
-RIDER_BULK_TASK_PROVIDERS = {
-    FC_RIDER_SYNC: ('firstcycling',),
-    PCS_RIDER_SYNC: ('pcs',),
-    IDENTITY_CHECK: ('pcs',),
-    ACTIVITY_CHECK: ('pcs', 'firstcycling'),
-}
 MAX_BULK_TASK_RIDERS = 250
 MAX_BULK_TASK_RACES = 250
 SCHEDULED_JOB_TYPES = {'race_results': 'Race Results', **RIDER_CHECK_JOBS}
@@ -376,16 +380,11 @@ def _external_sync_type_display(sync_type):
     return EXTERNAL_SYNC_TYPE_LABELS.get(sync_type, sync_type)
 
 
-def _external_sync_types_display(sync_types):
-    return ', '.join(_external_sync_type_display(kind) for kind in (sync_types or []))
-
-
 def _external_task_type_choices(groups):
-    types = {FC_RIDER_SYNC, PCS_RIDER_SYNC}
-    if groups is not None:
-        types.update(kind for kind, in groups.with_entities(
-            func.unnest(ExternalCallTaskGroup.sync_types),
-        ).distinct())
+    endpoints = groups.join(
+        ExternalCallTask, ExternalCallTask.task_group_id == ExternalCallTaskGroup.id,
+    ).with_entities(ExternalCallTask.provider, ExternalCallTask.endpoint).distinct()
+    types = {f'{provider}.{endpoint}' for provider, endpoint in endpoints}
     return {kind: _external_sync_type_display(kind) for kind in sorted(types)}
 
 
@@ -439,7 +438,7 @@ def _build_namespace_slug(name, gender):
         _slugify_namespace_part(name), _slugify_namespace_part(gender),
     )))
 
-    
+
 def _resolve_external_sync_season(seasons, year_value, gender_value):
     """Resolve selected season from params, falling back to configured default."""
     return _find_external_sync_season(seasons, year_value, gender_value) or _resolve_default_season(seasons)
@@ -492,6 +491,20 @@ APP_PANELS = {
         'endpoint': 'web.releases',
         'resources': ['releases'],
         'required_permissions': [('releases', 'read')],
+    },
+    'data_manager': {
+        'display_name': 'Data Manager',
+        'description': 'Manage groups of riders and races',
+        'endpoint': 'web.data_manager_index',
+        'resources': ['teams', 'stats'],
+        'required_permissions': [('teams', 'read'), ('stats', 'read')],
+    },
+    'review': {
+        'display_name': 'Review',
+        'description': 'Review changes and roster candidates in the selected namespace',
+        'endpoint': 'web.review',
+        'resources': ['teams', 'stats'],
+        'required_permissions': [('teams', 'read'), ('stats', 'read')],
     },
 }
 
@@ -652,8 +665,8 @@ def _get_panel_display_name(panel_name):
 def _get_panel_menu_items():
     """Return all known app panels with access metadata for global navigation."""
     panel_items = []
-    panel_order = {'team_manager': 0, 'rider_manager': 1, 'stat_editor': 2, 'release_manager': 3}
-    for panel_name in sorted(panel_order, key=panel_order.get):
+    panel_order = ('data_manager', 'review', 'release_manager', 'team_manager', 'rider_manager', 'stat_editor')
+    for panel_name in panel_order:
         panel_url = _get_panel_url(panel_name)
         can_access = _can_access_panel(panel_name)
         panel_items.append({
@@ -1401,7 +1414,7 @@ def _load_namespace_roster_teams(namespace, selected_division='', selected_count
                         NULL AS ranking_rank,
                         COUNT(c.id) AS rider_count
                     FROM team t
-                    LEFT JOIN rider c ON c.team_id = t.id
+                    LEFT JOIN rider c ON c.team_id = t.id AND {ACTIVE_RIDER}
                     LEFT JOIN country country ON country.id = t.country_id
                     LEFT JOIN division division ON division.id = t.division_id
                     {where_sql}
@@ -1437,8 +1450,9 @@ def _load_namespace_roster_teams(namespace, selected_division='', selected_count
     return teams, division_options, country_options, rider_counts
 
 
-def _load_namespace_roster_riders(namespace, filters, page=1, per_page=100, *, snapshot=False, include_activity=False):
-    if namespace is None:
+def _load_namespace_roster_riders(namespace, filters, page=1, per_page=100, *, snapshot=False,
+                                 include_activity=False, rider_ids=None):
+    if namespace is None or rider_ids == []:
         return [], 0, [], []
 
     page = max(page, 1)
@@ -1447,6 +1461,9 @@ def _load_namespace_roster_riders(namespace, filters, page=1, per_page=100, *, s
 
     params = {}
     where_clauses = []
+    if rider_ids is not None:
+        where_clauses.append('c.id = ANY(:rider_ids)')
+        params['rider_ids'] = rider_ids
     rider_query = (filters.get('q') or '').strip()
     team_query = (filters.get('team') or '').strip()
     selected_country = (filters.get('country') or '').strip()
@@ -1454,15 +1471,11 @@ def _load_namespace_roster_riders(namespace, filters, page=1, per_page=100, *, s
     view = filters.get('view', 'stats')
     activity_view = include_activity if snapshot else view == 'activity'
     if filters.get('identity_review'):
-        conditions = []
-        for index, flag in enumerate(filters.get('identity_flags', DEFAULT_IDENTITY_REVIEW_FLAGS)):
-            if flag not in IDENTITY_REVIEW_FILTERS:
-                raise ValueError('Invalid identity review flag')
-            key = f'identity_flag_{index}'
-            conditions.append(identity_flag_condition(flag).replace(':identity_flag', ':' + key))
-            params[key] = flag
-        where_clauses.append('(' + ' OR '.join(conditions) + ')' if conditions else 'FALSE')
-        where_clauses.append("NOT COALESCE((to_jsonb(c)->>'is_deleted')::boolean, FALSE)")
+        condition, identity_params = identity_review_condition(filters.get('identity_flags', DEFAULT_IDENTITY_REVIEW_FLAGS))
+        where_clauses.append(condition)
+        params.update(identity_params)
+    if filters.get('identity_review') or filters.get('active_only'):
+        where_clauses.append(ACTIVE_RIDER)
     if view == 'identity' and filters.get('identity_flag') in IDENTITY_FILTERS and filters['identity_flag']:
         where_clauses.append(identity_flag_condition(filters['identity_flag']))
         params['identity_flag'] = filters['identity_flag']
@@ -1527,7 +1540,7 @@ def _load_namespace_roster_riders(namespace, filters, page=1, per_page=100, *, s
                     ORDER BY COALESCE(NULLIF(BTRIM(country.flag_name), ''), NULLIF(BTRIM(country.constant), ''), country.id::text) ASC
                     """
                 )
-            ).mappings().all()
+            ).mappings().all() if rider_ids is None else []
             division_rows = conn.execute(
                 text(
                     """
@@ -1541,7 +1554,7 @@ def _load_namespace_roster_riders(namespace, filters, page=1, per_page=100, *, s
                     ORDER BY COALESCE(division.constant, t.division_id::text) ASC
                     """
                 )
-            ).mappings().all()
+            ).mappings().all() if rider_ids is None else []
             total = None if snapshot else conn.execute(
                 text(
                     f"""
@@ -1677,6 +1690,22 @@ def _load_namespace_roster_team(namespace, team_id):
     return _namespace_roster_team_from_row(row) if row else None
 
 
+def _find_firstcycling_team(namespace, abbreviation):
+    if not abbreviation or not abbreviation.strip():
+        return None
+
+    year, gender = _resolve_namespace_season(namespace)
+    query = FirstCyclingTeam.query.filter_by(uci_code=abbreviation).order_by(
+        (func.lower(FirstCyclingTeam.gender) == gender.lower()).desc().nulls_last(),
+    )
+    if year is not None:
+        query = query.order_by((FirstCyclingTeam.team_year == year).desc().nulls_last())
+    return query.order_by(
+        FirstCyclingTeam.team_year.desc().nulls_last(),
+        FirstCyclingTeam.team_id.asc(),
+    ).first()
+
+
 def _load_namespace_roster_riders_for_team(namespace, team_id):
     if namespace is None:
         return []
@@ -1706,7 +1735,7 @@ def _load_namespace_roster_riders_for_team(namespace, team_id):
                     LEFT JOIN team t ON t.id = c.team_id
                     LEFT JOIN region region ON region.id = c.region_id
                     LEFT JOIN country country ON country.id = region.country_id
-                    WHERE c.team_id = :team_id
+                    WHERE c.team_id = :team_id AND {ACTIVE_RIDER}
                     ORDER BY
                         c.last_name ASC NULLS LAST,
                         c.first_name ASC NULLS LAST,
@@ -1922,7 +1951,7 @@ def _load_namespace_rider_stat_edits(namespace, rider_id=None, limit=None, offse
             source = {
                 'type': 'Stat List',
                 'label': row.get('list_name') or f'List #{row.get("stat_list_id")}',
-                'url': url_for('web.stats_editor_list_detail', list_id=row.get('stat_list_id')),
+                'url': url_for('web.data_manager_batch', list_id=row.get('stat_list_id')),
             }
         else:
             source = _race_result_source_info(
@@ -2317,21 +2346,21 @@ def _load_namespace_approved_release_items(
     log_mode=False,
     limit=None,
     offset=0,
+    connection=None,
 ):
     """Return release candidates, or paginated edit groups of every status for the log."""
     if namespace is None:
         return []
 
     connection_string = namespace.build_connection_string()
-    engine = create_engine(connection_string)
+    engine = create_engine(connection_string) if connection is None else None
     try:
-        with engine.connect() as conn:
-            if log_mode:
-                _ensure_namespace_database_connection(conn, namespace)
+        with (engine.connect() if engine else nullcontext(connection)) as conn:
+            _ensure_namespace_database_connection(conn, namespace)
             release_scope_id = _safe_int(selected_release_id) or 0
             draft_release = _is_draft_release_status(release_status)
             release_filter = (
-                'COALESCE(release_id, 0) = 0'
+                '(COALESCE(release_id, 0) = 0 OR release_id = :selected_release_id)'
                 if draft_release
                 else 'release_id = :selected_release_id'
             )
@@ -2342,7 +2371,7 @@ def _load_namespace_approved_release_items(
             )
             if log_mode:
                 release_filter = 'TRUE'
-            having_sql = '' if log_mode else 'HAVING BOOL_AND(COALESCE(is_approved, FALSE))'
+            approval_filter = '' if log_mode else 'AND is_approved IS TRUE'
             rows = conn.execute(
                 text(
                     f"""
@@ -2359,12 +2388,12 @@ def _load_namespace_approved_release_items(
                         MAX(id) AS latest_edit_id
                     FROM stat_changes
                     WHERE {release_filter}
+                      {approval_filter}
                       AND (race_result_id IS NULL OR stat_list_id IS NULL)
                     GROUP BY
                         COALESCE(race_result_id, 0),
                         COALESCE(stat_list_id, 0),
                         CASE WHEN race_result_id IS NULL AND stat_list_id IS NULL THEN rider_id ELSE 0 END
-                    {having_sql}
                     ORDER BY MAX(id) DESC
                     LIMIT :limit OFFSET :offset
                     """
@@ -2403,7 +2432,8 @@ def _load_namespace_approved_release_items(
         logger.exception('Failed to load approved inclusion items from namespace %s', namespace.slug)
         return []
     finally:
-        engine.dispose()
+        if engine:
+            engine.dispose()
 
     race_result_ids = {
         int(row['race_result_id'])
@@ -2492,7 +2522,7 @@ def _load_namespace_approved_release_items(
             item_date = list_meta.get('created_at') or '-'
             category = '-'
             classification_label = '-'
-            detail_url = url_for('web.stats_editor_list_detail', list_id=list_id)
+            detail_url = url_for('web.data_manager_batch', list_id=list_id)
         elif stage_id > 0:
             race_obj = race_map.get(race_id)
             stage_obj = stage_map.get(stage_id)
@@ -2583,14 +2613,15 @@ def _load_namespace_stats_release_summary(namespace, release_id=None, release_st
     engine = create_engine(connection_string)
     try:
         with engine.connect() as conn:
+            _ensure_namespace_database_connection(conn, namespace)
             release_scope_id = _safe_int(release_id) or 0
             release_filter = (
-                'COALESCE(release_id, 0) = 0'
+                '(COALESCE(release_id, 0) = 0 OR release_id = :release_id)'
                 if _is_draft_release_status(release_status)
                 else 'release_id = :release_id'
             )
             qualified_release_filter = (
-                'COALESCE(sc.release_id, 0) = 0'
+                '(COALESCE(sc.release_id, 0) = 0 OR sc.release_id = :release_id)'
                 if _is_draft_release_status(release_status)
                 else 'sc.release_id = :release_id'
             )
@@ -2604,12 +2635,12 @@ def _load_namespace_stats_release_summary(namespace, release_id=None, release_st
                         CASE WHEN race_result_id IS NULL AND stat_list_id IS NULL THEN rider_id ELSE 0 END AS individual_rider_id
                         FROM stat_changes
                         WHERE {release_filter}
+                          AND is_approved IS TRUE
                           AND (race_result_id IS NULL OR stat_list_id IS NULL)
                         GROUP BY
                             COALESCE(race_result_id, 0),
                             COALESCE(stat_list_id, 0),
                         CASE WHEN race_result_id IS NULL AND stat_list_id IS NULL THEN rider_id ELSE 0 END
-                        HAVING BOOL_AND(COALESCE(is_approved, FALSE))
                     )
                     SELECT
                         COUNT(DISTINCT sc.race_result_id) FILTER (
@@ -2629,7 +2660,7 @@ def _load_namespace_stats_release_summary(namespace, release_id=None, release_st
                       ON COALESCE(sc.race_result_id, 0) = approved.race_result_id
                      AND COALESCE(sc.stat_list_id, 0) = approved.stat_list_id
                      AND (approved.individual_rider_id = 0 OR sc.rider_id = approved.individual_rider_id)
-                    WHERE {qualified_release_filter}
+                    WHERE {qualified_release_filter} AND sc.is_approved IS TRUE
                     """
                 ),
                 {'release_id': release_scope_id},
@@ -2655,82 +2686,6 @@ def _load_namespace_stats_release_summary(namespace, release_id=None, release_st
     }
 
 
-def _sync_release_stats_change_type(namespace, release_id, include_stats):
-    if namespace is None or release_id is None:
-        return 0
-
-    connection_string = namespace.build_connection_string()
-    engine = create_engine(connection_string)
-    try:
-        with engine.begin() as conn:
-            if include_stats:
-                result = conn.execute(
-                    text(
-                        """
-                        WITH approved_scopes AS (
-                            SELECT
-                                COALESCE(race_result_id, 0) AS race_result_id,
-                                COALESCE(stat_list_id, 0) AS stat_list_id,
-                        CASE WHEN race_result_id IS NULL AND stat_list_id IS NULL THEN rider_id ELSE 0 END AS individual_rider_id
-                            FROM stat_changes
-                            WHERE COALESCE(release_id, 0) = 0
-                              AND (race_result_id IS NULL OR stat_list_id IS NULL)
-                            GROUP BY
-                                COALESCE(race_result_id, 0),
-                                COALESCE(stat_list_id, 0),
-                        CASE WHEN race_result_id IS NULL AND stat_list_id IS NULL THEN rider_id ELSE 0 END
-                            HAVING BOOL_AND(COALESCE(is_approved, FALSE))
-                        )
-                        UPDATE stat_changes
-                        SET release_id = :release_id
-                        WHERE COALESCE(release_id, 0) = 0
-                          AND EXISTS (
-                                SELECT 1
-                                FROM approved_scopes approved
-                                WHERE COALESCE(stat_changes.race_result_id, 0) = approved.race_result_id
-                                  AND COALESCE(stat_changes.stat_list_id, 0) = approved.stat_list_id
-                                  AND (approved.individual_rider_id = 0 OR stat_changes.rider_id = approved.individual_rider_id)
-                          )
-                        """
-                    ),
-                    {'release_id': release_id},
-                )
-            else:
-                result = conn.execute(
-                    text(
-                        """
-                        UPDATE stat_changes
-                        SET release_id = NULL
-                        WHERE release_id = :release_id
-                        """
-                    ),
-                    {'release_id': release_id},
-                )
-        return int(result.rowcount or 0)
-    finally:
-        engine.dispose()
-
-
-def _release_change_types_from_form():
-    selected_types = set(request.form.getlist('included_change_types'))
-    return {
-        'stats_editor': 'stats_editor' in selected_types,
-        'palmares': 'palmares' in selected_types,
-        'photos': 'photos' in selected_types,
-    }
-
-
-def _release_type_from_change_types(change_types):
-    labels = []
-    if change_types.get('stats_editor'):
-        labels.append('stats')
-    if change_types.get('palmares'):
-        labels.append('palmares')
-    if change_types.get('photos'):
-        labels.append('photos')
-    return ','.join(labels)
-
-
 def _namespace_release_from_row(row):
     if row is None:
         return None
@@ -2742,6 +2697,11 @@ def _namespace_release_from_row(row):
     row_dict['include_stats_editor_changes'] = bool(row_dict.get('include_stats_editor_changes'))
     row_dict['include_palmares_changes'] = bool(row_dict.get('include_palmares_changes'))
     row_dict['include_photo_changes'] = bool(row_dict.get('include_photo_changes'))
+    aliases = {'stats': 'rider_stats', 'stats_editor': 'rider_stats'}
+    stored_types = (row_dict.get('release_type') or '').split(',')
+    row_dict['change_type_labels'] = release_changes.type_labels(
+        aliases.get(key, key) for key in stored_types if key
+    )
     return SimpleNamespace(**row_dict)
 
 
@@ -2822,6 +2782,12 @@ def _ensure_namespace_database_connection(conn, namespace):
         raise RuntimeError(
             f'Connected to {current_database}, expected namespace database {namespace.database_name}'
         )
+
+
+def _ensure_review_connection(conn, namespace):
+    if conn.engine.url.database != namespace.database_name or namespace.database_name == db.engines['main'].url.database:
+        abort(400)
+    _ensure_namespace_database_connection(conn, namespace)
 
 
 def _load_namespace_releases(namespace):
@@ -2989,40 +2955,6 @@ def _update_namespace_release_fields(namespace, release_id, fields):
         engine.dispose()
 
 
-def _save_release_change_type_selection(namespace, release, change_types):
-    if release is None:
-        return 0
-
-    release_type = _release_type_from_change_types(change_types)
-    if not release_type:
-        raise ValueError('Select at least one change type for this release.')
-
-    release.include_stats_editor_changes = bool(change_types.get('stats_editor'))
-    release.include_palmares_changes = bool(change_types.get('palmares'))
-    release.include_photo_changes = bool(change_types.get('photos'))
-    release.release_type = release_type
-
-    stats_rows = 0
-    if namespace is not None:
-        stats_rows = _sync_release_stats_change_type(
-            namespace,
-            release.id,
-            release.include_stats_editor_changes,
-        )
-
-    _update_namespace_release_fields(
-        namespace,
-        release.id,
-        {
-            'release_type': release.release_type,
-            'include_stats_editor_changes': release.include_stats_editor_changes,
-            'include_palmares_changes': release.include_palmares_changes,
-            'include_photo_changes': release.include_photo_changes,
-        },
-    )
-    return stats_rows
-
-
 def _sanitize_release_filename_part(value):
     normalized = re.sub(r'[^a-zA-Z0-9._-]+', '-', (value or '').strip())
     return normalized.strip('-') or 'release'
@@ -3051,7 +2983,7 @@ def _resolve_namespace_sqlite_file_path(namespace, stored_path):
 
 
 def _resolve_release_base_sqlite_path(namespace, release):
-    """Pick baseline SQLite from previous release; fallback to namespace initial import file."""
+    """Use the previous release unless the namespace has a newer imported baseline."""
     if namespace is None or release is None:
         return None
 
@@ -3059,15 +2991,16 @@ def _resolve_release_base_sqlite_path(namespace, release):
     engine = create_engine(connection_string)
     try:
         with engine.connect() as conn:
+            _ensure_namespace_database_connection(conn, namespace)
             rows = conn.execute(
                 text(
                     """
                     SELECT rv.relative_path
                     FROM release_files rv
                     JOIN releases r ON r.id = rv.release_id
-                    WHERE rv.file_type = 'cdb_sqlite'
-                      AND r.id <> :release_id
-                    ORDER BY r.created_at DESC NULLS LAST, r.id DESC
+                    WHERE rv.file_type IN ('cdb', 'cdb_sqlite')
+                      AND r.id < :release_id
+                    ORDER BY r.id DESC, (rv.file_type = 'cdb_sqlite') DESC
                     """
                 ),
                 {'release_id': release.id},
@@ -3075,12 +3008,15 @@ def _resolve_release_base_sqlite_path(namespace, release):
     finally:
         engine.dispose()
 
+    imported_path = _resolve_namespace_sqlite_file_path(namespace, namespace.sqlite_file_path)
     for row in rows:
-        previous_path = _resolve_namespace_sqlite_file_path(namespace, row.get('relative_path'))
+        previous_path = _resolve_namespace_release_file_path(namespace, row.get('relative_path'))
         if previous_path:
+            if imported_path and os.path.getmtime(imported_path) >= os.path.getmtime(previous_path):
+                return imported_path
             return previous_path
 
-    return _resolve_namespace_sqlite_file_path(namespace, namespace.sqlite_file_path)
+    return imported_path
 
 
 def _load_namespace_release_files(namespace, release_id):
@@ -3136,131 +3072,52 @@ def _load_namespace_release_files(namespace, release_id):
     return normalized_rows
 
 
-def _replace_namespace_release_files(namespace, release_id, files):
-    """Replace generated release file records for one release in the namespace database."""
-    if namespace is None or release_id is None:
-        return
+def _replace_namespace_release_files(conn, release_id, files):
+    """Replace generated file records inside the release transaction."""
+    conn.execute(
+        text("DELETE FROM release_files WHERE release_id = :release_id"),
+        {'release_id': release_id},
+    )
 
-    connection_string = namespace.build_connection_string()
-    engine = create_engine(connection_string)
-    try:
-        with engine.begin() as conn:
-            conn.execute(
-                text("DELETE FROM release_files WHERE release_id = :release_id"),
-                {'release_id': release_id},
-            )
-
-            for file_info in files:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO release_files (
-                            release_id,
-                            file_type,
-                            display_name,
-                            relative_path,
-                            content_type,
-                            file_size_bytes,
-                            md5_checksum,
-                            sha256_checksum,
-                            created_at
-                        )
-                        VALUES (
-                            :release_id,
-                            :file_type,
-                            :display_name,
-                            :relative_path,
-                            :content_type,
-                            :file_size_bytes,
-                            :md5_checksum,
-                            :sha256_checksum,
-                            CURRENT_TIMESTAMP
-                        )
-                        """
-                    ),
-                    {
-                        'release_id': release_id,
-                        'file_type': file_info.get('file_type'),
-                        'display_name': file_info.get('display_name'),
-                        'relative_path': file_info.get('relative_path'),
-                        'content_type': file_info.get('content_type'),
-                        'file_size_bytes': file_info.get('file_size_bytes'),
-                        'md5_checksum': file_info.get('md5_checksum'),
-                        'sha256_checksum': file_info.get('sha256_checksum'),
-                    },
+    for file_info in files:
+        conn.execute(
+            text(
+                """
+                INSERT INTO release_files (
+                    release_id,
+                    file_type,
+                    display_name,
+                    relative_path,
+                    content_type,
+                    file_size_bytes,
+                    md5_checksum,
+                    sha256_checksum,
+                    created_at
                 )
-    finally:
-        engine.dispose()
-
-
-def _load_release_stat_updates(namespace, release_id):
-    """Load approved final stat values assigned to the release, keyed by cyclist/stat."""
-    if namespace is None or release_id is None:
-        return {}
-
-    pcm_version = namespace.pcm_version or 'PCM2025'
-    field_mapping = get_field_mapping(pcm_version, 'rider')
-    cyclist_table_name = field_mapping.get('cdb_table_name')
-    cyclist_fields = field_mapping.get('fields') or {}
-    cyclist_id_column = cyclist_fields.get('id')
-
-    stat_column_by_code = {}
-    for internal_name, source_column in cyclist_fields.items():
-        if not internal_name.startswith('stat_'):
-            continue
-        stat_code = internal_name.replace('stat_', '').strip().lower()
-        if stat_code:
-            stat_column_by_code[stat_code] = source_column
-
-    if not cyclist_table_name or not cyclist_id_column:
-        raise ValueError(f'Missing cyclist table mapping for PCM version {pcm_version}')
-
-    connection_string = namespace.build_connection_string()
-    engine = create_engine(connection_string)
-    try:
-        with engine.connect() as conn:
-            rows = conn.execute(
-                text(
-                    """
-                    SELECT
-                        rider_id,
-                        stat_name,
-                        final_value
-                    FROM stat_changes
-                    WHERE release_id = :release_id
-                      AND COALESCE(is_approved, FALSE) = TRUE
-                    ORDER BY id ASC
-                    """
-                ),
-                {'release_id': release_id},
-            ).mappings().all()
-    finally:
-        engine.dispose()
-
-    updates = {}
-    for row in rows:
-        rider_id = _safe_int(row.get('rider_id'))
-        raw_stat_name = (row.get('stat_name') or '').strip().lower()
-        final_value = _safe_int(row.get('final_value'))
-
-        if rider_id is None or not raw_stat_name or final_value is None:
-            continue
-
-        stat_code = raw_stat_name[5:] if raw_stat_name.startswith('stat_') else raw_stat_name
-        if stat_code not in STAT_DELTA_FIELDS:
-            continue
-
-        source_column = stat_column_by_code.get(stat_code)
-        if not source_column:
-            continue
-
-        updates[(rider_id, source_column)] = final_value
-
-    return {
-        'table_name': cyclist_table_name,
-        'id_column': cyclist_id_column,
-        'updates': updates,
-    }
+                VALUES (
+                    :release_id,
+                    :file_type,
+                    :display_name,
+                    :relative_path,
+                    :content_type,
+                    :file_size_bytes,
+                    :md5_checksum,
+                    :sha256_checksum,
+                    CURRENT_TIMESTAMP
+                )
+                """
+            ),
+            {
+                'release_id': release_id,
+                'file_type': file_info.get('file_type'),
+                'display_name': file_info.get('display_name'),
+                'relative_path': file_info.get('relative_path'),
+                'content_type': file_info.get('content_type'),
+                'file_size_bytes': file_info.get('file_size_bytes'),
+                'md5_checksum': file_info.get('md5_checksum'),
+                'sha256_checksum': file_info.get('sha256_checksum'),
+            },
+        )
 
 
 def _load_release_pcs_slug_updates(namespace, sqlite_path):
@@ -3449,11 +3306,7 @@ def _load_release_dyn_cyclist_rows(namespace, release_id, updates):
 
     pcm_version = namespace.pcm_version or 'PCM2025'
     cyclist_fields = (get_field_mapping(pcm_version, 'rider').get('fields') or {})
-    internal_stat_by_cdb_column = {
-        cdb_column: internal_name
-        for internal_name, cdb_column in cyclist_fields.items()
-        if internal_name.startswith('stat_')
-    }
+    internal_field_by_cdb_column = {cdb_column: name for name, cdb_column in cyclist_fields.items()}
 
     dyn_rows = []
     for row in rows:
@@ -3462,9 +3315,9 @@ def _load_release_dyn_cyclist_rows(namespace, release_id, updates):
         for (updated_cyclist_id, cdb_stat_column), final_value in updates.items():
             if updated_cyclist_id != cyclist_id:
                 continue
-            internal_stat = internal_stat_by_cdb_column.get(cdb_stat_column)
-            if internal_stat:
-                row_dict[internal_stat] = final_value
+            field = internal_field_by_cdb_column.get(cdb_stat_column)
+            if field in row_dict:
+                row_dict[field] = final_value
         dyn_rows.append(row_dict)
 
     return dyn_rows
@@ -3594,7 +3447,7 @@ def _build_release_artifact_basename(namespace, release):
 
     ensure_namespace_directories(namespace.slug)
 
-    timestamp = datetime.utcnow().strftime('%Y%m%d%H%M%S')
+    timestamp = datetime.utcnow().strftime('%Y%m%d%H%M%S%f')
     safe_namespace = _sanitize_release_filename_part(namespace.slug or namespace.name)
     safe_version = _sanitize_release_filename_part(release.version)
     return f'{safe_namespace}-{safe_version}-{timestamp}'
@@ -3623,7 +3476,7 @@ def _create_release_text_artifact(namespace, output_filename, content, content_t
     }
 
 
-def _build_review_sqlite_for_release(namespace, release, artifact_basename):
+def _build_review_sqlite_for_release(namespace, release, artifact_basename, updates_by_table, connection=None):
     """Create a packed PCM CDB from the previous baseline and assigned changes."""
     if namespace is None or release is None:
         raise ValueError('Namespace and release are required')
@@ -3644,18 +3497,23 @@ def _build_review_sqlite_for_release(namespace, release, artifact_basename):
     output_abs_path = os.path.join(output_dir, output_filename)
     working_abs_path = os.path.join(output_dir, working_filename)
 
-    shutil.copy2(baseline_path, working_abs_path)
-
     try:
-        updates_payload = _load_release_stat_updates(namespace, release.id)
-        pcs_slug_updates = _load_release_pcs_slug_updates(namespace, baseline_path)
-        all_updates = dict(updates_payload['updates'])
-        all_updates.update(pcs_slug_updates)
-        applied_changes = _apply_release_updates_to_sqlite(
-            working_abs_path,
-            updates_payload['table_name'],
-            updates_payload['id_column'],
-            all_updates,
+        if Path(baseline_path).suffix.lower() == '.cdb':
+            _convert_release_cdb_to_sqlite(baseline_path, working_abs_path)
+        else:
+            shutil.copy2(baseline_path, working_abs_path)
+
+        rider_mapping = get_field_mapping(namespace.pcm_version or 'PCM2025', 'rider')
+        rider_key = (rider_mapping['cdb_table_name'], rider_mapping['fields']['id'])
+        pcs_slug_updates = _load_release_pcs_slug_updates(namespace, working_abs_path)
+        if pcs_slug_updates and connection is not None:
+            reviewed_rider_ids = release_changes.released_pcs_rider_ids(connection)
+            pcs_slug_updates = {key: value for key, value in pcs_slug_updates.items() if key[0] not in reviewed_rider_ids}
+        updates_by_table = dict(updates_by_table)
+        updates_by_table[rider_key] = {**pcs_slug_updates, **updates_by_table.get(rider_key, {})}
+        applied_changes = sum(
+            _apply_release_updates_to_sqlite(working_abs_path, table, id_column, updates)
+            for (table, id_column), updates in updates_by_table.items()
         )
         _convert_release_sqlite_to_cdb(working_abs_path, output_abs_path)
     except Exception:
@@ -3681,13 +3539,13 @@ def _build_review_sqlite_for_release(namespace, release, artifact_basename):
     }
 
 
-def _build_release_stat_sql_for_release(namespace, release, artifact_basename):
+def _build_release_stat_sql_for_release(namespace, release, artifact_basename, updates_by_table):
     """Create a DYN Cyclist MySQL dump for this release's rider stat updates."""
     if namespace is None or release is None:
         raise ValueError('Namespace and release are required')
 
-    updates_payload = _load_release_stat_updates(namespace, release.id)
-    updates = updates_payload['updates']
+    mapping = get_field_mapping(namespace.pcm_version or 'PCM2025', 'rider')
+    updates = updates_by_table.get((mapping['cdb_table_name'], mapping['fields']['id']), {})
     dyn_rows = _load_release_dyn_cyclist_rows(namespace, release.id, updates)
     dump_content = _build_dyn_cyclist_mysql_dump(release, dyn_rows)
 
@@ -3708,6 +3566,9 @@ def _build_release_overview_html_for_release(
     artifact_basename,
     generated_files,
     release_status=None,
+    *,
+    connection=None,
+    changes=(),
 ):
     """Create a static HTML overview for the release and its assigned items."""
     if namespace is None or release is None:
@@ -3722,6 +3583,7 @@ def _build_release_overview_html_for_release(
             gender=gender,
             selected_release_id=release.id,
             release_status=release_status or release.status,
+            connection=connection,
         )
         if item.get('is_selected')
     ]
@@ -3743,6 +3605,15 @@ def _build_release_overview_html_for_release(
             f'<td>{html.escape(item.get("classification") or "-")}</td>'
             '</tr>'
         )
+
+    change_rows = [
+        '<tr>' + ''.join(
+            f'<td>{html.escape(str(change[key])) if change[key] is not None else "—"}</td>'
+            for key in ('change_type_label', 'entity_id', 'attribute_name', 'cdb_table',
+                        'cdb_column', 'before_value', 'after_value')
+        ) + '</tr>'
+        for change in changes
+    ]
 
     file_rows = []
     for file_info in generated_files:
@@ -3795,6 +3666,15 @@ def _build_release_overview_html_for_release(
       {''.join(item_rows) or '<tr><td colspan="7">No included items assigned.</td></tr>'}
     </tbody>
   </table>
+  <h2>Changed CDB Fields</h2>
+  <table>
+    <thead>
+      <tr><th>Change Type</th><th>Object ID</th><th>Field</th><th>CDB Table</th><th>CDB Column</th><th>Before</th><th>After</th></tr>
+    </thead>
+    <tbody>
+      {''.join(change_rows) or '<tr><td colspan="7">No approved CDB field changes.</td></tr>'}
+    </tbody>
+  </table>
 </body>
 </html>
 """
@@ -3807,39 +3687,69 @@ def _build_release_overview_html_for_release(
     )
 
 
-def _build_review_artifacts_for_release(namespace, release):
-    """Generate all release artifacts when moving a release from draft to review."""
-    if getattr(release, 'include_stats_editor_changes', False):
-        _sync_release_stats_change_type(namespace, release.id, True)
-
-    artifact_basename = _build_release_artifact_basename(namespace, release)
-
-    sqlite_file = _build_review_sqlite_for_release(namespace, release, artifact_basename)
+def _build_review_artifacts_for_release(namespace, release, artifact_basename, changes, connection=None):
+    """Generate review artifacts from one selected snapshot of approved changes."""
+    updates_by_table = release_changes.mapped_updates(changes)
+    sqlite_file = _build_review_sqlite_for_release(namespace, release, artifact_basename, updates_by_table, connection)
     sqlite_file['file_type'] = 'cdb'
     sqlite_file['file_type_label'] = 'CDB'
 
-    sql_file = _build_release_stat_sql_for_release(namespace, release, artifact_basename)
+    sql_file = _build_release_stat_sql_for_release(namespace, release, artifact_basename, updates_by_table)
     sql_file['file_type'] = 'rider_stats_sql'
     sql_file['file_type_label'] = 'DYN Cyclist'
 
     overview_file = _build_release_overview_html_for_release(
-        namespace,
-        release,
-        artifact_basename,
-        [sqlite_file, sql_file],
-        release_status='review',
+        namespace, release, artifact_basename, [sqlite_file, sql_file], release_status='review',
+        connection=connection, changes=changes,
     )
     overview_file['file_type'] = 'release_overview_html'
     overview_file['file_type_label'] = 'Release Overview HTML'
 
-    generated_files = [sqlite_file, sql_file, overview_file]
-    _replace_namespace_release_files(namespace, release.id, generated_files)
-
     return {
-        'sqlite_file': sqlite_file,
-        'files': generated_files,
+        'files': [sqlite_file, sql_file, overview_file],
         'applied_changes': sqlite_file.get('applied_changes', 0),
     }
+
+
+def _submit_release_for_review(namespace, release, actor_id):
+    from webapp.config import get_cdb_releases_path
+
+    artifact_basename = _build_release_artifact_basename(namespace, release)
+    engine = create_engine(namespace.build_connection_string())
+    try:
+        with engine.begin() as conn:
+            _ensure_namespace_database_connection(conn, namespace)
+            # Serialize release builds so two drafts cannot claim the same approved changes.
+            conn.execute(text('LOCK TABLE releases IN SHARE ROW EXCLUSIVE MODE'))
+            status = conn.execute(text('SELECT status FROM releases WHERE id = :id FOR UPDATE'),
+                                  {'id': release.id}).scalar_one()
+            if not _is_draft_release_status(status):
+                raise ValueError('Only a draft release can be sent to review.')
+            changes = release_changes.load_changes(
+                conn, namespace.pcm_version or 'PCM2025', release.id, draft=True,
+            )
+            release_changes.assign_changes(conn, release.id, changes, actor_id)
+            result = _build_review_artifacts_for_release(namespace, release, artifact_basename, changes, conn)
+            _replace_namespace_release_files(conn, release.id, result['files'])
+            types = {
+                row['change_type'] if row['change_type'] in release_changes.CHANGE_TYPES else 'other'
+                for row in changes
+            }
+            conn.execute(text('''
+                UPDATE releases
+                SET status = 'review', release_type = :types, include_stats_editor_changes = :has_stats,
+                    updated_at = NOW()
+                WHERE id = :id
+            '''), {'id': release.id, 'types': ','.join(sorted(types)), 'has_stats': 'rider_stats' in types})
+    except Exception:
+        for path in Path(get_cdb_releases_path(namespace.slug)).glob(f'{artifact_basename}.*'):
+            path.unlink(missing_ok=True)
+        for path in Path(get_cdb_releases_path(namespace.slug)).glob(f'{artifact_basename}-*'):
+            path.unlink(missing_ok=True)
+        raise
+    finally:
+        engine.dispose()
+    return result
 
 
 def _load_scope_stat_change_conflicts(conn, where_clause, params):
@@ -4741,7 +4651,7 @@ def _load_dashboard_tasks(namespace):
             if stat_list['total_changes'] > stat_list['approved_changes']:
                 tasks['reviews'].append({
                     'label': stat_list['list_name'],
-                    'url': url_for('web.stats_editor_list_detail', list_id=stat_list['id']),
+                    'url': url_for('web.data_manager_batch', list_id=stat_list['id']),
                     'kind': 'Stat list',
                 })
     return tasks
@@ -4784,7 +4694,7 @@ def dashboard():
             'url': _get_panel_url(panel_name),
             'resources': panel['resources'],
         })
-    
+
     return render_template(
         'dashboard.html',
         apps=apps,
@@ -4808,54 +4718,165 @@ def get_app_icon(panel_name):
 @web_bp.route('/riders/review', endpoint='riders_review')
 @web_bp.route('/races/review', endpoint='races_review')
 @login_required
-def object_review(object_type=None):
-    object_type = object_type or request.endpoint.rsplit('.', 1)[-1].removesuffix('_review')
-    panel = 'stat_editor' if object_type == 'races' else 'team_manager'
-    if not _can_access_panel(panel):
+def legacy_object_review():
+    review_object = request.endpoint.rsplit('.', 1)[-1].removesuffix('s_review')
+    if not _can_access_panel('stat_editor' if review_object == 'race' else 'team_manager'):
         abort(403)
-    selected_namespace = _get_selected_namespace(_get_accessible_namespaces())
-    review_tab = request.args.get('tab', 'stats') if object_type == 'riders' else 'attributes'
-    if review_tab not in ('stats', 'identity', 'activity', 'attributes'):
+    _get_selected_namespace(_get_accessible_namespaces())
+    args = {key: request.args.getlist(key) for key in ('q', 'flag', 'filtered', 'page') if key in request.args}
+    tab = request.args.get('tab')
+    args.update(object=review_object, tab='offboarding' if tab == 'activity' and review_object == 'rider' else tab)
+    return redirect(url_for('web.review', **args))
+
+
+def _can_offboard_riders():
+    return current_user.has_permissions(('teams', 'read'), ('teams', 'delete'))
+
+
+@web_bp.route('/review')
+@login_required
+def review():
+    can_read_riders = _can_access_panel('team_manager')
+    can_read_stats = _can_access_panel('stat_editor')
+    can_read_activity = can_read_riders and _can_view_rider_activity()
+    can_offboard = _can_offboard_riders()
+    areas = {}
+    if can_read_riders:
+        areas['rider'] = {'identity': 'Identity', 'attributes': 'Attributes'}
+        if can_read_stats:
+            areas['rider']['stats'] = 'Stats'
+        areas['rider'].update(onboarding='Onboarding', offboarding='Offboarding', change_log='Change Log')
+    if can_read_stats:
+        areas['race'] = {'attributes': 'Attributes', 'change_log': 'Change Log'}
+    if can_read_riders:
+        areas['team'] = {'attributes': 'Attributes', 'change_log': 'Change Log'}
+    if not areas:
+        abort(403)
+
+    review_object = request.args.get('object', next(iter(areas)))
+    if review_object not in ('rider', 'team', 'race'):
         abort(404)
-    if object_type == 'riders' and review_tab == 'stats' and not _can_access_panel('stat_editor'):
+    if review_object not in areas:
         abort(403)
-    changes, attribute_history, pending_stats, historical_stats = [], [], [], []
-    identity_review = None
-    if selected_namespace is not None and review_tab == 'attributes':
-        changes = _load_attribute_review(selected_namespace, object_type[:-1])
-        if object_type == 'riders':
-            attribute_history = _load_attribute_review(selected_namespace, 'rider', include_history=True)
-    elif selected_namespace is not None and review_tab == 'stats':
-        pending_stats = _load_namespace_rider_stat_edits(selected_namespace, approved=False, limit=200)
-        historical_stats = _load_namespace_rider_stat_edits(selected_namespace, approved=True, limit=200)
-    elif selected_namespace is not None and review_tab == 'identity':
-        flags = list(dict.fromkeys(request.args.getlist('flag'))) if 'filtered' in request.args or 'flag' in request.args else list(DEFAULT_IDENTITY_REVIEW_FLAGS)
-        if any(flag not in IDENTITY_REVIEW_FILTERS for flag in flags):
-            abort(400)
-        query = (request.args.get('q') or '').strip()
-        page = max(request.args.get('page', 1, type=int) or 1, 1)
-        per_page = 50
-        filters = dict(view='identity', identity_review=True, identity_flags=flags, q=query)
-        riders, total, _, _ = _load_namespace_roster_riders(selected_namespace, filters, page, per_page)
-        pages = max((total + per_page - 1) // per_page, 1)
-        if page > pages:
-            return redirect(url_for('web.riders_review', namespace_slug=selected_namespace.slug,
-                                    tab='identity', flag=flags, filtered=1, q=query, page=pages))
-        for rider in riders:
-            rider.identity_check_slug = request_rider_slug(rider.pcs_slug, rider.first_name, rider.last_name)
-            rider.identity_saved_slug = rider.pcs_slug if valid_rider_slug(rider.pcs_slug) else None
-        identity_review = dict(riders=riders, total=total, page=page, pages=pages, flags=flags, q=query)
+    tab = request.args.get('tab', 'stats' if review_object == 'rider' and can_read_stats
+                           else next(iter(areas[review_object])))
+    if tab == 'stats' and review_object == 'rider' and not can_read_stats:
+        abort(403)
+    if tab not in areas[review_object]:
+        abort(404)
+
+    namespace = _get_selected_namespace(_get_accessible_namespaces())
+    changes, pending_stats, historical_stats = [], [], []
+    identity_review = offboarding = None
+    candidates = []
+    counts = {}
+    if namespace is not None:
+        engine = create_engine(namespace.build_connection_string())
+        try:
+            with engine.connect() as conn:
+                _ensure_review_connection(conn, namespace)
+                if can_read_riders:
+                    counts['rider'] = namespace_review.count_rider_reviews(
+                        conn, stats=can_read_stats, activity=can_read_activity,
+                    )
+                    year, gender = _resolve_namespace_season(namespace)
+                    candidates = namespace_review.onboarding_candidates(
+                        conn, db.session, namespace.id, year, gender, _normalize_name_search_term,
+                    )
+                    counts['rider']['onboarding'] = len(candidates)
+                    counts['team'] = {'attributes': namespace_review.count_attribute_reviews(conn, 'team')}
+                if can_read_stats:
+                    counts['race'] = {'attributes': namespace_review.count_attribute_reviews(conn, 'race')}
+        finally:
+            engine.dispose()
+
+        if tab == 'attributes':
+            changes = _load_attribute_review(namespace, review_object)
+        elif tab == 'change_log':
+            changes = _load_attribute_review(namespace, review_object, include_history=True)
+        elif tab == 'stats':
+            pending_stats = _load_namespace_rider_stat_edits(namespace, approved=False, limit=200)
+            historical_stats = _load_namespace_rider_stat_edits(namespace, approved=True, limit=200)
+        elif tab in ('identity', 'offboarding', 'onboarding'):
+            query = (request.args.get('q') or '').strip()
+            page = max(request.args.get('page', 1, type=int) or 1, 1)
+            per_page = 50
+            params = dict(object=review_object, tab=tab, q=query)
+            if tab == 'identity':
+                flags = (list(dict.fromkeys(request.args.getlist('flag')))
+                         if 'filtered' in request.args or 'flag' in request.args else list(DEFAULT_IDENTITY_REVIEW_FLAGS))
+                if any(flag not in IDENTITY_REVIEW_FILTERS for flag in flags):
+                    abort(400)
+                filters = dict(view='identity', identity_review=True, identity_flags=flags, q=query)
+                riders, total, _, _ = _load_namespace_roster_riders(namespace, filters, page, per_page)
+                for rider in riders:
+                    rider.identity_check_slug = request_rider_slug(rider.pcs_slug, rider.first_name, rider.last_name)
+                    rider.identity_saved_slug = rider.pcs_slug if valid_rider_slug(rider.pcs_slug) else None
+                identity_review = dict(riders=riders, total=total, page=page, flags=flags, q=query)
+                params.update(filtered=1, flag=flags)
+            elif tab == 'offboarding':
+                status = request.args.get('activity_status', 'inactive' if can_read_activity else '')
+                if status not in ('', 'inactive'):
+                    abort(400)
+                if status and not can_read_activity:
+                    abort(403)
+                filters = dict(view='activity' if can_read_activity else 'stats', active_only=True,
+                               activity_status=status, q=query)
+                riders, total, _, _ = _load_namespace_roster_riders(namespace, filters, page, per_page)
+                offboarding = dict(riders=riders, activity_status=status)
+                params['activity_status'] = status
+            else:
+                search = _normalize_name_search_term(query)
+                if search:
+                    candidates = [row for row in candidates
+                                  if search in _normalize_name_search_term(row['name'])]
+                total = len(candidates)
+                candidates = candidates[(page - 1) * per_page:page * per_page]
+            pages = max((total + per_page - 1) // per_page, 1)
+            if page > pages:
+                return redirect(url_for('web.review', namespace_slug=namespace.slug, page=pages, **params))
+            if identity_review is not None:
+                identity_review['pages'] = pages
     return render_template(
-        'object_review.html', object_type=object_type,
-        selected_namespace=selected_namespace, changes=changes,
-        review_tab=review_tab, attribute_history=attribute_history,
-        pending_stats=pending_stats, historical_stats=historical_stats,
-        can_approve_stats=_can_approve_stats(),
+        'object_review.html', object_type=review_object + 's', selected_namespace=namespace,
+        review_areas=areas, review_object=review_object, review_tab=tab, review_counts=counts,
+        changes=changes, pending_stats=pending_stats,
+        historical_stats=historical_stats, can_approve_stats=_can_approve_stats(),
         can_approve_attributes=_can_attribute_action('approve'),
         identity_review=identity_review, identity_review_filters=IDENTITY_REVIEW_FILTERS,
         identity_flag_labels=IDENTITY_FILTERS, can_check_identity=_can_check_rider_identity(),
-        rider_task_types=_rider_bulk_task_types(), rider_selection_limit=MAX_BULK_TASK_RIDERS,
+        can_add_riders_to_data_manager=_can_create_data_group('rider'), rider_selection_limit=MAX_BULK_TASK_RIDERS,
+        offboarding=offboarding, can_read_activity=can_read_activity, can_offboard=can_offboard,
+        candidates=candidates if tab == 'onboarding' else [],
+        review_page=dict(page=page, pages=pages, total=total, params=params)
+        if namespace is not None and tab in ('onboarding', 'offboarding') else None,
     )
+
+
+@login_required
+def offboard_rider(rider_id):
+    if not _can_offboard_riders():
+        abort(403)
+    namespace = _get_selected_namespace()
+    if namespace is None:
+        abort(404)
+    engine = create_engine(namespace.build_connection_string())
+    try:
+        with engine.begin() as conn:
+            _ensure_review_connection(conn, namespace)
+            result = conn.execute(text('''
+                UPDATE rider SET is_deleted = TRUE
+                WHERE id = :rider_id AND is_deleted IS FALSE
+                RETURNING id
+            '''), {'rider_id': rider_id}).scalar_one_or_none()
+            if result is None:
+                abort(404)
+    finally:
+        engine.dispose()
+    flash('Rider offboarded.', 'success')
+    return redirect(url_for('web.review', namespace_slug=namespace.slug, object='rider', tab='offboarding',
+                            activity_status='' if request.form.get('activity_status') == '' else None,
+                            q=(request.form.get('q') or '').strip() or None))
 
 
 def _can_attribute_action(action):
@@ -4974,7 +4995,7 @@ def propose_attribute(entity_type, entity_id):
     finally:
         engine.dispose()
     if list_id is not None:
-        return redirect(url_for('web.bulk_editor', namespace_slug=namespace.slug, tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', namespace_slug=namespace.slug, list_id=list_id))
     return redirect(url_for('web.' + ('cdb_race' if entity_type == 'race' else entity_type) + '_detail',
                             **{entity_type + '_id': entity_id}, namespace_slug=namespace.slug))
 
@@ -5010,8 +5031,7 @@ def review_attribute(entity_type, change_id, action):
     rider_id = request.form.get('return_to_rider_id', type=int)
     if entity_type == 'rider' and rider_id is not None and rider_id >= 0:
         return redirect(url_for('web.rider_detail', rider_id=rider_id, namespace_slug=namespace.slug))
-    return redirect(url_for('web.' + entity_type + 's_review', namespace_slug=namespace.slug,
-                            **({'tab': 'attributes'} if entity_type == 'rider' else {})))
+    return redirect(url_for('web.review', namespace_slug=namespace.slug, object=entity_type, tab='attributes'))
 
 
 @web_bp.route('/teams/change-log', endpoint='teams_change_log')
@@ -5019,18 +5039,13 @@ def review_attribute(entity_type, change_id, action):
 @web_bp.route('/races/change-log', endpoint='races_change_log')
 @login_required
 def object_change_log():
-    """Display recorded attribute events from the selected namespace."""
+    """Redirect bookmarked change logs to their namespace review tab."""
     object_type = request.endpoint.rsplit('.', 1)[-1].removesuffix('_change_log')
     panel = 'stat_editor' if object_type == 'races' else 'team_manager'
     if not _can_access_panel(panel):
         abort(403)
-    selected_namespace = _get_selected_namespace(_get_accessible_namespaces())
-    return render_template(
-        'object_change_log.html', object_type=object_type,
-        selected_namespace=selected_namespace,
-        changes=_load_attribute_review(selected_namespace, object_type[:-1], include_history=True)
-        if selected_namespace is not None else [],
-    )
+    _get_selected_namespace(_get_accessible_namespaces())
+    return redirect(url_for('web.review', object=object_type[:-1], tab='change_log'))
 
 
 @web_bp.route('/riders', methods=['GET', 'POST'], endpoint='riders')
@@ -5158,7 +5173,7 @@ def teams():
         per_page = rider_filters['per_page']
 
         snapshot_riders, _, rider_country_options, rider_division_options = _load_namespace_roster_riders(
-            selected_namespace, {}, snapshot=True, include_activity=_can_view_rider_activity(),
+            selected_namespace, {'active_only': True}, snapshot=True, include_activity=_can_view_rider_activity(),
         )
         if rider_filters['activity_status'] and not _can_view_rider_activity():
             abort(403)
@@ -5199,6 +5214,7 @@ def teams():
             'end': 0,
         }
 
+    rider_fetch_methods = _rider_fetch_methods() if active_method == 'riders' and season_selected else {}
     response = make_response(render_template(
         'teams.html',
         selected_namespace=selected_namespace,
@@ -5216,7 +5232,10 @@ def teams():
         rider_division_options=rider_division_options,
         rider_filters=rider_filters,
         rider_views=RIDER_VIEWS,
-        rider_snapshot=_rider_snapshot_payload(snapshot_riders, selected_namespace) if active_method == 'riders' and season_selected else None,
+        rider_snapshot=_rider_snapshot_payload(snapshot_riders, selected_namespace, rider_fetch_methods)
+        if active_method == 'riders' and season_selected else None,
+        rider_fetch_methods=rider_fetch_methods,
+        rider_available_fetch_methods=_rider_available_fetch_methods,
         rider_pagination=rider_pagination,
         per_page_options=(50, 100, 150, 250),
         stat_fields=STAT_DELTA_FIELDS,
@@ -5224,11 +5243,7 @@ def teams():
         can_view_activity=_can_view_rider_activity(),
         activity_filter_options=ACTIVITY_FILTERS,
         identity_filter_options=IDENTITY_FILTERS,
-        can_create_rider_list=_can_access_panel('stat_editor') and (
-            _can_create_stats() or _can_attribute_action('update')),
-        can_start_stat_list=_can_access_panel('stat_editor') and _can_create_stats(),
-        can_bulk_edit_attributes=_can_attribute_action('update'),
-        rider_task_types=_rider_bulk_task_types(),
+        can_add_riders_to_data_manager=_can_create_data_group('rider'),
         rider_selection_limit=MAX_BULK_TASK_RIDERS,
     ))
     if active_method == 'riders':
@@ -5236,7 +5251,7 @@ def teams():
     return response
 
 
-def _rider_snapshot_payload(riders, namespace):
+def _rider_snapshot_payload(riders, namespace, fetch_methods=None):
     can_view_activity = _can_view_rider_activity()
     activity_fields = {'monitor_id', 'activity_available', 'latest_check_at', 'latest_check_status',
                        'latest_result_date', 'latest_race_name', 'days_since_last_race'}
@@ -5249,6 +5264,11 @@ def _rider_snapshot_payload(riders, namespace):
                   and (can_view_activity or key not in activity_fields)}
         record['rider_url'] = url_for('web.rider_detail', namespace_slug=namespace.slug, rider_id=rider.rider_id)
         record['team_url'] = url_for('web.team_detail', namespace_slug=namespace.slug, team_id=rider.team_id) if rider.team_id else None
+        if fetch_methods:
+            methods = _rider_available_fetch_methods(rider, fetch_methods)
+            if methods:
+                record['fetch_methods'] = methods
+                record['fetch_url'] = url_for('web.fetch_rider_data', namespace_slug=namespace.slug, rider_id=rider.rider_id)
         if can_view_activity:
             record['check_display'] = _activity_datetime_label(rider.latest_check_at) if rider.latest_check_at else '-'
             record['check_status_display'] = _activity_check_status_label(rider.latest_check_status) if rider.latest_check_status else (
@@ -5267,9 +5287,10 @@ def rider_snapshot():
     if namespace is None:
         abort(404)
     riders, _, countries, divisions = _load_namespace_roster_riders(
-        namespace, {}, snapshot=True, include_activity=_can_view_rider_activity(),
+        namespace, {'active_only': True}, snapshot=True, include_activity=_can_view_rider_activity(),
     )
-    response = jsonify(**_rider_snapshot_payload(riders, namespace), countries=countries, divisions=divisions)
+    response = jsonify(**_rider_snapshot_payload(riders, namespace, _rider_fetch_methods()),
+                       countries=countries, divisions=divisions)
     response.cache_control.no_store = True
     return response
 
@@ -5298,6 +5319,7 @@ def team_detail(team_id):
         'teams_detail.html',
         **_attribute_editor_context(selected_namespace, 'team', team_id),
         team=team,
+        firstcycling_team=_find_firstcycling_team(selected_namespace, team.abbreviation),
         riders=riders,
         rider_stats_map=rider_stats_map,
         stat_fields=STAT_DELTA_FIELDS,
@@ -5305,27 +5327,6 @@ def team_detail(team_id):
             'division': request.args.get('division', type=str) or '',
         },
     )
-
-
-def _rider_bulk_task_types():
-    can_run_fc = _can_run_firstcycling_integrations()
-    can_run_pcs = _can_check_rider_identity()
-    run_permissions = {
-        FC_RIDER_SYNC: can_run_fc,
-        PCS_RIDER_SYNC: can_run_pcs,
-        IDENTITY_CHECK: can_run_pcs,
-        ACTIVITY_CHECK: can_run_fc and can_run_pcs and _can_view_rider_activity(),
-    }
-    return {
-        kind: _external_sync_type_display(kind) for kind, allowed in run_permissions.items() if allowed
-    }
-
-
-def _can_run_rider_group(group, runnable_types):
-    types = set(group.sync_types)
-    types.update(task.sync_type for task in ExternalCallTask.query.filter_by(task_group_id=group.id))
-    return (bool(types) and types.issubset(runnable_types)
-            and (not group.workflow_type or group.workflow_type in runnable_types))
 
 
 def _parse_bulk_rider_ids(value):
@@ -5338,80 +5339,495 @@ def _parse_bulk_rider_ids(value):
     return list(dict.fromkeys(map(int, tokens)))
 
 
-@web_bp.route('/riders/bulk-tasks', methods=['GET', 'POST'])
-@login_required
-def rider_bulk_tasks():
+def _data_manager_types():
+    types = []
+    if _can_access_panel('rider_manager') or _can_access_panel('stat_editor'):
+        types.append('rider')
+    if _can_access_panel('stat_editor'):
+        types.append('race')
+    return types
+
+
+def _can_create_data_group(object_type):
+    if object_type == 'race':
+        return _can_access_panel('stat_editor') and (_can_download_stats() or _can_attribute_action('update'))
+    return ((_can_access_panel('stat_editor') and (_can_create_stats() or _can_attribute_action('update')))
+            or (_can_access_panel('rider_manager') and bool(_data_manager_fetch_methods('rider'))))
+
+
+def _data_manager_fetch_methods(object_type):
+    if object_type == 'race':
+        return {'race_results': 'Fetch Race Results'} if _can_download_stats() else {}
     if not _can_access_panel('rider_manager'):
-        abort(403)
-    can_read = _can_read_external_call_groups()
-    runnable_types = _rider_bulk_task_types()
-    if not can_read and not runnable_types:
-        abort(403)
+        return {}
+    methods = {}
+    if _can_check_rider_identity():
+        methods[PCS_RIDER_SYNC] = 'Fetch > PCS'
+    if _can_run_firstcycling_integrations():
+        methods[FC_RIDER_SYNC] = _external_sync_type_display(FC_RIDER_SYNC)
+        methods[FC_RIDER_IMAGE_SYNC] = _external_sync_type_display(FC_RIDER_IMAGE_SYNC)
+        methods['firstcycling_only'] = 'Fetch > FirstCycling'
+    if {PCS_RIDER_SYNC, FC_RIDER_SYNC}.issubset(methods):
+        methods['rider_data'] = 'Fetch > All'
+    return methods
 
+
+def _data_manager_runs(namespace, group_id=None):
+    query = ExternalCallTaskGroup.query.filter_by(namespace_id=namespace.id)
+    if group_id is not None:
+        query = query.filter_by(data_manager_group_id=group_id)
+    return query
+
+
+def _data_manager_visible_runs(query):
+    if not _can_read_external_call_groups():
+        query = query.filter_by(executed_by_id=current_user.id)
+    return query
+
+
+@contextmanager
+def _data_manager_database(namespace):
+    try:
+        with rider_database(namespace) as conn:
+            yield conn
+    except ValueError as exc:
+        logger.warning('Data Manager namespace unavailable: %s', exc)
+        abort(404)
+
+
+def _data_manager_records(conn, namespace, object_type, targets):
+    if not targets:
+        return {}
+    if object_type == 'rider':
+        table = Rider.__table__
+        ids = [identifier for _, identifier in targets]
+        rows = conn.execute(select(table).where(table.c.id.in_(ids), ~table.c.is_deleted)).mappings()
+        return {('rider', row['id']): dict(row, name=_cdb_rider_display_name(row) or f"Rider #{row['id']}",
+                                         href=url_for('web.rider_detail', rider_id=row['id']))
+                for row in rows}
+    year, gender = _resolve_namespace_season(namespace)
+    editions = FirstCyclingRace.query.filter_by(season_year=year, gender=gender).all() if year else []
+    local = conn.execute(select(Race.__table__).where(~Race.is_deleted)).mappings().all()
+    # The race catalog loader uses actual editions; omit deep result/stage data here.
+    catalog_editions = [SimpleNamespace(
+        id=race.id, race_id=race.race_id, name=race.name, classification=race.classification,
+        nation_name=race.nation_name, start_date=race.start_date, end_date=race.end_date,
+        stage_count=race.stage_count, race_stages=[], race_results=[],
+    ) for race in editions]
+    catalog = unified_races(local, catalog_editions, IDENTITY_MODELS['race'].query.all())
+    edition_by_id = {row.id: row for row in editions}
+    result = {}
+    for row in catalog:
+        edition = edition_by_id.get(row.id) if row.race_id else None
+        issue = ('Conflicting provider mapping' if row.mapping_conflict else
+                 'No FirstCycling edition for this season' if not edition else
+                 'Race has not started' if edition.start_date and edition.start_date > datetime.utcnow().date()
+                 else None)
+        if row.cdb_id is not None:
+            result[('race', row.cdb_id)] = dict(name=row.name, edition=edition, issue=issue,
+                                               href=url_for('web.cdb_race_detail', race_id=row.cdb_id))
+        if edition:
+            result[('firstcycling_race', edition.id)] = dict(
+                name=row.name, edition=edition, issue=issue, local_id=row.cdb_id,
+                href=url_for('web.race_detail', race_id=edition.race_id),
+            )
+    return {key: result[key] for key in targets if key in result}
+
+
+def _data_manager_member_keys(members):
+    return [(row['target_kind'], row['target_id']) for row in members]
+
+
+def _data_manager_selected_targets(group, members):
+    raw = request.form.get('rider_ids') if group['object_type'] == 'rider' else None
+    targets = data_manager.parse_targets(
+        raw if raw is not None else ','.join(request.form.getlist('target')), group['object_type'],
+    )
+    if set(targets).difference(_data_manager_member_keys(members)):
+        abort(400, description='Select only records from this group.')
+    return targets
+
+
+def _data_manager_batch_statuses(conn, namespace, group_ids):
+    if not group_ids:
+        return []
+    table = RiderList.__table__
+    stats = StatChange.__table__
+    batches = conn.execute(select(
+        table,
+        select(func.count()).where(
+            stats.c.stat_list_id == table.c.id, stats.c.race_result_id.is_(None), ~stats.c.is_approved,
+        ).scalar_subquery().label('pending_stat_count'),
+        select(func.count()).where(
+            stats.c.stat_list_id == table.c.id, stats.c.race_result_id.is_(None), stats.c.is_approved,
+        ).scalar_subquery().label('applied_count'),
+    ).where(table.c.data_manager_group_id.in_(group_ids)).order_by(table.c.id.desc())).mappings().all()
+    attribute_status = _attribute_list_summaries(conn, [row['id'] for row in batches if row['list_type'] == 'attribute'])
+    result = []
+    for row in batches:
+        if row['list_type'] == 'attribute':
+            status = attribute_status.get(row['id'], ('Draft', 0))[0]
+        elif row['pending_stat_count']:
+            submitted = _list_submission_matches(namespace, row['id'], _list_pending_submission_fingerprint(conn, row['id']))
+            status = 'Approval pending' if submitted else 'Draft changes'
+        else:
+            status = 'Applied' if row['applied_count'] else 'Draft'
+        result.append(dict(row, review_status=status))
+    return result
+
+
+@web_bp.route('/data-manager', methods=['GET', 'POST'])
+@login_required
+def data_manager_index():
+    types = _data_manager_types()
+    if not types:
+        abort(403)
     namespace = _get_selected_namespace()
-    tab = request.args.get('tab', 'groups' if can_read else 'editor')
-    if tab not in ('groups', 'editor'):
-        abort(404)
-    groups = ExternalCallTaskGroup.query.filter_by(namespace_id=namespace.id) if namespace else None
-    if groups is not None and not can_read:
-        groups = groups.filter_by(executed_by_id=current_user.id)
-    values = request.form if request.method == 'POST' else request.args
-    group_id = values.get('group_id', type=int)
-    if values.get('group_id') and group_id is None:
+    status = request.args.get('status', 'open')
+    if status not in ('open', 'done'):
         abort(400)
-    group = groups.filter_by(id=group_id).with_for_update().first_or_404() if group_id and groups is not None else None
-    if group_id and group is None:
-        abort(404)
-    if request.method == 'POST':
-        if namespace is None:
+    create_types = [kind for kind in types if _can_create_data_group(kind)]
+    object_type = request.values.get('object_type')
+    if object_type and object_type not in types:
+        abort(403)
+    if namespace is None:
+        if request.method == 'POST':
             abort(404)
-        if request.form.get('action') == 'run_data_sync':
-            if group_id is not None:
-                abort(400)
-            return _run_rider_data_sync(namespace, runnable_types)
-        return _save_rider_task_group(namespace, group, runnable_types)
+        return render_template('data_manager.html', groups=[], status=status)
+    with _data_manager_database(namespace) as conn:
+        if request.method == 'POST':
+            if object_type not in create_types:
+                abort(403)
+            return _data_manager_add_selection(conn, namespace, object_type)
+        groups = data_manager.group_list(conn, [object_type] if object_type else types, status)
+        pending = {row['data_manager_group_id'] for row in _data_manager_batch_statuses(
+            conn, namespace, [row['id'] for row in groups],
+        ) if row['review_status'] == 'Approval pending'} if _can_access_panel('stat_editor') else set()
+        runs = _data_manager_visible_runs(_data_manager_runs(namespace)).filter(
+            ExternalCallTaskGroup.data_manager_group_id.in_([row['id'] for row in groups]),
+        ).order_by(ExternalCallTaskGroup.id.desc()).all() if groups else []
+    run_statuses = {}
+    seen_methods = set()
+    for run in runs:
+        key = (run.data_manager_group_id, run.workflow_type)
+        if run.status in ('queued', 'running'):
+            run_statuses.setdefault(run.data_manager_group_id, set()).add('Fetch running')
+        elif key not in seen_methods and run.status in ('failed', 'partial'):
+            run_statuses.setdefault(run.data_manager_group_id, set()).add('Fetch failures')
+        seen_methods.add(key)
+    return render_template('data_manager.html', selected_namespace=namespace, groups=groups,
+                           status=status, object_type=object_type, types=types, create_types=create_types,
+                           pending=pending, run_statuses=run_statuses)
 
-    selected_type = request.args.get('sync_type', '').strip()
-    page = None
-    if groups is not None and tab == 'groups':
-        if selected_type:
-            groups = groups.filter(ExternalCallTaskGroup.sync_types.contains([selected_type]))
-        page = groups.order_by(ExternalCallTaskGroup.timestamp.desc(), ExternalCallTaskGroup.id.desc()).paginate(per_page=50)
-    members = []
-    search_results = []
-    rider_term = request.args.get('rider_search', '').strip()[:120]
-    team_term = request.args.get('team_search', '').strip()[:120]
-    if groups is not None and tab == 'editor':
-        if group:
-            tasks = ExternalCallTask.query.filter_by(task_group_id=group.id).order_by(ExternalCallTask.id).all()
-            rider_ids = {task.related_to_id for task in tasks if task.related_to_table == 'rider'}
-            names = {}
-            if rider_ids:
-                try:
-                    with rider_database(namespace) as conn:
-                        names = {row.id: _cdb_rider_display_name(row._mapping) for row in conn.execute(text(
-                            'SELECT id, first_name, last_name FROM rider WHERE id = ANY(:ids)'
-                        ), {'ids': list(rider_ids)})}
-                except (ValueError, SQLAlchemyError):
-                    flash('Could not load riders from this namespace.', 'warning')
-            members = [dict(id=task.id, rider_id=task.related_to_id,
-                            name=names.get(task.related_to_id, f'Rider #{task.related_to_id}') if task.related_to_table == 'rider' else task.endpoint,
-                            provider=task.provider, status=task.status) for task in tasks]
-            if group.status == 'draft' and _can_run_rider_group(group, runnable_types):
-                search_results = _search_stat_list_riders(namespace, rider_ids, rider_term, team_term)
-    editor_types = {kind: label for kind, label in runnable_types.items()
-                    if kind in (FC_RIDER_SYNC, PCS_RIDER_SYNC)}
-    can_run_group = bool(group and _can_run_rider_group(group, runnable_types))
-    response = make_response(render_template(
-        'rider_bulk_tasks.html', selected_namespace=namespace, page=page, runnable_types=runnable_types,
-        max_riders=MAX_BULK_TASK_RIDERS, sync_type_display=_external_sync_type_display,
-        tab=tab, group=group, members=members, can_run_group=can_run_group,
-        editor_types=editor_types, selected_type=selected_type, task_types=_external_task_type_choices(groups),
-        rider_search=rider_term, team_search=team_term, search_results=search_results,
-        sync_types_display=_external_sync_types_display,
-    ))
-    response.cache_control.no_store = True
-    return response
+
+def _data_manager_add_selection(conn, namespace, object_type):
+    action = request.form.get('action')
+    raw = request.form.get('rider_ids' if object_type == 'rider' else 'race_targets', '')
+    try:
+        targets = data_manager.parse_targets(raw, object_type) if raw else []
+        records = _data_manager_records(conn, namespace, object_type, targets)
+        if len(records) != len(targets):
+            raise ValueError('One or more selected records are unavailable in this namespace.')
+        targets = list(dict.fromkeys(
+            ('race', records[key]['local_id']) if records[key].get('local_id') else key for key in targets
+        ))
+        if action in ('choose_group', 'choose_new_group', 'choose_existing_group'):
+            if not targets:
+                raise ValueError('Select at least one record.')
+            show_new = action != 'choose_existing_group'
+            show_existing = action != 'choose_new_group'
+            return render_template('data_manager.html', selected_namespace=namespace, object_type=object_type,
+                                   create_types=[object_type] if show_new else [], choosing=True, targets=targets,
+                                   show_existing=show_existing,
+                                   groups=data_manager.group_list(conn, [object_type], 'open') if show_existing else [])
+        if action == 'add_to_group':
+            group = data_manager.group_by_id(conn, request.form.get('group_id', type=int), lock=True)
+            if group is None or group['object_type'] != object_type:
+                abort(404)
+            if group['status'] != 'open':
+                abort(409, description='Reopen the group before adding records.')
+            if not targets:
+                raise ValueError('Select at least one record.')
+        elif action == 'create':
+            name = request.form.get('name', '').strip()
+            description = request.form.get('description', '').strip()
+            if not 1 <= len(name) <= 120 or len(description) > 1000:
+                raise ValueError('Enter a group name of up to 120 characters and a description of up to 1,000.')
+            group = conn.execute(data_manager.groups.insert().values(
+                name=name, description=description or None, object_type=object_type, created_by_id=current_user.id,
+            ).returning(data_manager.groups)).mappings().one()
+            data_manager.log_event(conn, group['id'], current_user.id, 'created')
+        else:
+            abort(400)
+    except ValueError as exc:
+        flash(str(exc), 'warning')
+        return redirect(url_for('web.data_manager_index', object_type=object_type))
+    added = data_manager.add_targets(conn, group, targets, current_user.id)
+    if targets:
+        flash(f'Added {added} record(s).', 'success')
+    return redirect(url_for('web.data_manager_group', group_id=group['id']))
+
+
+@web_bp.route('/data-manager/groups/<int:group_id>', methods=['GET', 'POST'])
+@login_required
+def data_manager_group(group_id):
+    types = _data_manager_types()
+    if not types:
+        abort(403)
+    namespace = _get_selected_namespace()
+    if namespace is None:
+        abort(404)
+    queued_id = None
+    with _data_manager_database(namespace) as conn:
+        group = data_manager.group_by_id(conn, group_id, lock=request.method == 'POST')
+        if group is None or group['object_type'] not in types:
+            abort(404)
+        members = data_manager.group_items(conn, group_id)
+        if request.method == 'GET' and request.args.get('snapshot') == '1':
+            if group['object_type'] != 'rider':
+                abort(404)
+            response = jsonify(_rider_snapshot_payload(_data_manager_riders(namespace, members), namespace))
+            response.cache_control.no_store = True
+            return response
+        methods = _data_manager_fetch_methods(group['object_type'])
+        if not valid_image_year(namespace.database_year):
+            methods.pop(FC_RIDER_IMAGE_SYNC, None)
+        can_manage = _can_create_data_group(group['object_type'])
+        can_close = can_manage or (_can_access_panel('stat_editor') and (
+            _can_approve_stats() or _can_attribute_action('approve')
+        ))
+        can_see_batches = group['object_type'] == 'rider' and _can_access_panel('stat_editor')
+        batch_types = [kind for kind in ('stat', 'attribute') if _can_rider_list_action(kind, 'create')
+                       and _can_rider_list_action(kind, 'update')] if can_see_batches else []
+        run_query = _data_manager_runs(namespace, group_id)
+        if request.method == 'POST':
+            try:
+                batch_id, queued_id = _data_manager_group_action(
+                    conn, namespace, group, members, methods, batch_types, can_manage, can_close, run_query,
+                )
+            except ValueError as exc:
+                db.session.rollback()
+                flash(str(exc), 'warning')
+                batch_id = None
+        else:
+            return _data_manager_render_group(
+                conn, namespace, group, members, methods, batch_types, can_manage, can_close,
+                can_see_batches, run_query,
+            )
+    if queued_id is not None:
+        try:
+            submit_external_group(queued_id)
+        except Exception:
+            db.session.rollback()
+            logger.exception('Could not submit Data Manager run %s', queued_id)
+            flash('The run is queued for the dispatcher.', 'warning')
+    if batch_id is not None:
+        return redirect(url_for('web.data_manager_batch', list_id=batch_id))
+    action = request.form.get('action', request.args.get('action'))
+    anchor = 'data-group-runs' if action in ('fetch', 'retry', 'cancel_run') else None
+    return redirect(url_for('web.data_manager_group', group_id=group_id, _anchor=anchor))
+
+
+def _data_manager_group_action(conn, namespace, group, members, methods, batch_types, can_manage, can_close, run_query):
+    action = request.form.get('action', request.args.get('action'))
+    group_id = group['id']
+    if action in ('done', 'reopen'):
+        if not can_close:
+            abort(403)
+        if action == 'done' and group['status'] == 'open':
+            if run_query.filter(ExternalCallTaskGroup.status.in_(['queued', 'running'])).first():
+                raise ValueError('Wait for queued or running fetches before marking this group Done.')
+            if group['object_type'] == 'rider' and any(
+                row['review_status'] in ('Draft changes', 'Approval pending')
+                for row in _data_manager_batch_statuses(conn, namespace, [group_id])
+            ):
+                raise ValueError('Resolve pending edits before marking this group Done.')
+            conn.execute(data_manager.groups.update().where(data_manager.groups.c.id == group_id).values(
+                status='done', done_at=func.now(), done_by_id=current_user.id,
+            ))
+            data_manager.log_event(conn, group_id, current_user.id, 'done')
+        elif action == 'reopen' and group['status'] == 'done':
+            conn.execute(data_manager.groups.update().where(data_manager.groups.c.id == group_id).values(
+                status='open', done_at=None, done_by_id=None,
+            ))
+            data_manager.log_event(conn, group_id, current_user.id, 'reopened')
+        return None, None
+    if group['status'] != 'open':
+        abort(409, description='Reopen this group before starting more work.')
+    if action == 'remove':
+        if not can_manage:
+            abort(403)
+        targets = _data_manager_selected_targets(group, members)
+        ids = [row['id'] for row in members if (row['target_kind'], row['target_id']) in targets]
+        conn.execute(data_manager.items.delete().where(data_manager.items.c.id.in_(ids)))
+        data_manager.log_event(conn, group_id, current_user.id, 'removed', len(ids))
+        return None, None
+    if action == 'batch':
+        list_type = request.form.get('list_type')
+        if list_type not in batch_types:
+            abort(403)
+        targets = _data_manager_selected_targets(group, members)
+        if len(_data_manager_records(conn, namespace, 'rider', targets)) != len(targets):
+            raise ValueError('Select only riders currently available in this namespace.')
+        year, gender = _resolve_namespace_season(namespace)
+        name = request.form.get('batch_name', '').strip() or ('Stats' if list_type == 'stat' else 'Attributes')
+        if year is None or not gender or len(name) > 120:
+            raise ValueError('A batch needs a valid name and a namespace with a year and gender.')
+        list_id = conn.scalar(RiderList.__table__.insert().values(
+            list_name=name, list_type=list_type, season_year=year, gender=gender,
+            created_by_id=current_user.id, created_at=func.now(), data_manager_group_id=group_id,
+        ).returning(RiderList.id))
+        conn.execute(RiderListItem.__table__.insert(), [
+            dict(rider_list_id=list_id, rider_id=identifier) for _, identifier in targets
+        ])
+        data_manager.log_event(conn, group_id, current_user.id, 'batch created', len(targets))
+        return list_id, None
+    if action in ('fetch', 'retry'):
+        return None, _data_manager_queue_run(conn, namespace, group, members, methods, run_query, action)
+    if action == 'cancel_run':
+        run = _data_manager_visible_runs(run_query).filter_by(id=request.form.get('run_id', type=int)).first_or_404()
+        if run.workflow_type not in methods:
+            abort(403)
+        cancel_external_group(run.id)
+        db.session.commit()
+        data_manager.log_event(conn, group_id, current_user.id, 'cancelled run')
+        flash('Fetch run cancelled.', 'success')
+        return None, None
+    abort(400)
+
+
+def _data_manager_requests(conn, namespace, group, targets, method):
+    records = _data_manager_records(conn, namespace, group['object_type'], targets)
+    requests, issues = [], []
+    sync_types = _rider_fetch_sync_types(namespace, method)
+    for key in targets:
+        row = records.get(key)
+        if row is None:
+            issues.append(f'{key[0].replace("_", " ").title()} #{key[1]} is unavailable.')
+            continue
+        if method == 'race_results':
+            if row['issue']:
+                issues.append(f"{row['name']}: {row['issue']}.")
+            else:
+                requests.append(_race_result_request(row['edition']))
+            continue
+        for sync_type in sync_types:
+            try:
+                requests.append(_rider_request_for_row(namespace, row, sync_type))
+            except ValueError as exc:
+                issues.append(str(exc))
+    return requests, issues
+
+
+def _data_manager_queue_run(conn, namespace, group, members, methods, run_query, action):
+    method = request.form.get('method')
+    if method not in methods:
+        abort(403)
+    request_key = request.form.get('request_key', '')
+    if not re.fullmatch(r'[0-9a-f]{32}', request_key):
+        abort(400)
+    if run_query.filter_by(data_manager_request_key=request_key).first() is not None:
+        flash('This run was already queued.', 'info')
+        return None
+    if action == 'retry':
+        prior = _data_manager_visible_runs(run_query).filter_by(
+            id=request.form.get('run_id', type=int), workflow_type=method,
+        ).first_or_404()
+        if prior.status not in ('failed', 'partial'):
+            abort(409, description='Wait for the run to finish before retrying failures.')
+        failed = ExternalCallTask.query.filter_by(task_group_id=prior.id, status='failed').all()
+        failed_keys = {(task.provider, task.endpoint, task.related_to_table, task.related_to_id) for task in failed}
+        if group['object_type'] == 'rider':
+            failed_riders = {task.related_to_id for task in failed if task.related_to_table == 'rider'}
+            targets = [('rider', row['target_id']) for row in members if row['target_id'] in failed_riders]
+        else:
+            targets = _data_manager_member_keys(members)
+    else:
+        targets = _data_manager_selected_targets(group, members)
+    requests, issues = _data_manager_requests(conn, namespace, group, targets, method)
+    if action == 'retry':
+        requests = [item for item in requests if (item['provider'], item['endpoint'],
+                    item['related_to_table'], item['related_to_id']) in failed_keys]
+    unique = {(item['provider'], item['endpoint'], item['related_to_table'], item['related_to_id']): item
+              for item in requests}
+    if issues:
+        note = ' '.join(issues[:5])
+        if len(issues) > 5:
+            note += f' {len(issues) - 5} more unavailable request(s).'
+        flash(note, 'warning')
+    if not unique:
+        raise ValueError('No eligible requests were found for this selection.')
+    year, gender = _resolve_namespace_season(namespace)
+    run = enqueue_group(unique.values(), namespace_id=namespace.id, executed_by_id=current_user.id,
+                        message=methods[method], workflow_type=method, season_year=year, gender=gender)
+    run.data_manager_group_id = group['id']
+    run.data_manager_request_key = request_key
+    run_id = run.id
+    db.session.commit()
+    flash(f'Queued {len(unique)} request(s).', 'success')
+    return run_id
+
+
+def _data_manager_riders(namespace, members):
+    ids = [row['target_id'] for row in members]
+    riders, _, _, _ = _load_namespace_roster_riders(
+        namespace, {}, snapshot=True, include_activity=_can_view_rider_activity(), rider_ids=ids,
+    )
+    present = {rider.rider_id for rider in riders}
+    riders.extend(
+        _namespace_roster_rider_from_row({'cyclist_id': rider_id, 'is_deleted': True})
+        for rider_id in ids if rider_id not in present
+    )
+    return riders
+
+
+def _data_manager_render_group(conn, namespace, group, members, methods, batch_types, can_manage,
+                               can_close, can_see_batches, run_query):
+    targets = _data_manager_member_keys(members)
+    records = _data_manager_records(conn, namespace, group['object_type'], targets)
+    run_page = _data_manager_visible_runs(run_query).order_by(ExternalCallTaskGroup.id.desc()).paginate(
+        page=request.args.get('run_page', 1, type=int), per_page=15, error_out=False,
+    )
+    run_ids = [run.id for run in run_page.items]
+    tasks = {}
+    if run_ids:
+        for task in ExternalCallTask.query.filter(ExternalCallTask.task_group_id.in_(run_ids)).order_by(ExternalCallTask.id):
+            tasks.setdefault(task.task_group_id, []).append(task)
+    batches = _data_manager_batch_statuses(conn, namespace, [group['id']]) if can_see_batches else []
+    events = conn.execute(select(data_manager.events).where(
+        data_manager.events.c.group_id == group['id'],
+    ).order_by(data_manager.events.c.id.desc()).limit(50)).mappings().all()
+    actor_ids = {event['actor_id'] for event in events} | {run.executed_by_id for run in run_page.items}
+    actor_ids.update(batch['created_by_id'] for batch in batches)
+    actors = {user.id: user.username for user in User.query.filter(User.id.in_(actor_ids))}
+    keys = {run.id: secrets.token_hex(16) for run in run_page.items}
+    history_records = dict(records)
+    rider_table = {}
+    if group['object_type'] == 'rider':
+        riders = _data_manager_riders(namespace, members)
+        total = len(riders)
+        rider_table = dict(
+            riders=riders[:100], rider_snapshot=_rider_snapshot_payload(riders, namespace),
+            rider_pagination=dict(start=1 if total else 0, end=min(100, total), total=total, per_page=100),
+            rider_filters={'view': 'stats', 'page': 1, 'per_page': 100}, rider_views=RIDER_VIEWS,
+            can_view_activity=_can_view_rider_activity(), identity_filter_options=IDENTITY_FILTERS,
+            stat_fields=STAT_DELTA_FIELDS, per_page_options=(50, 100, 150, 250),
+            rider_stats_map={rider.rider_id: _namespace_roster_stats_from_rider(rider) for rider in riders[:100]},
+            rider_selection_limit=MAX_BULK_TASK_RIDERS,
+        )
+    if group['object_type'] == 'race':
+        history_records.update({
+            ('firstcycling_race', record['edition'].id): record
+            for record in records.values() if record['edition']
+        })
+    return render_template(
+        'data_manager_group.html', selected_namespace=namespace, group=group, records=records, targets=targets,
+        history_records=history_records,
+        sync_type_display=_external_sync_type_display,
+        methods=methods, can_manage=can_manage, can_close=can_close, batch_types=batch_types, batches=batches,
+        events=events, actors=actors, run_page=run_page, tasks=tasks, retry_keys=keys, request_key=secrets.token_hex(16),
+        **rider_table,
+    )
 
 
 def _rider_task_requests(namespace, rider_ids, sync_types):
@@ -5422,157 +5838,83 @@ def _rider_task_requests(namespace, rider_ids, sync_types):
         """), {'ids': rider_ids}).mappings().all()
     if len(riders) != len(rider_ids):
         raise ValueError('One or more riders are unavailable in this namespace.')
-    requests = []
-    for rider in riders:
-        for sync_type in sync_types:
-            provider, endpoint = sync_type.split('.', 1)
-            if provider == 'pcs':
-                slug = request_rider_slug(rider['pcs_slug'], rider['first_name'], rider['last_name'])
-                params = {'rider_slug': slug} if slug else None
-                identifier = 'PCS slug or name'
-            else:
-                fc_id = rider['first_cycling_id']
-                params = {'rider_id': fc_id} if fc_id and fc_id > 0 else None
-                identifier = 'FirstCycling ID'
-            if params is None:
-                raise ValueError(f"Rider #{rider['id']} needs a valid {identifier}.")
-            requests.append(dict(provider=provider, endpoint=endpoint, params=params,
-                                 related_to_table='rider', related_to_id=rider['id']))
-    return requests
+    return [_rider_request_for_row(namespace, rider, sync_type)
+            for rider in riders for sync_type in sync_types]
 
 
-def _run_rider_data_sync(namespace, runnable_types):
-    if PCS_RIDER_SYNC not in runnable_types or FC_RIDER_SYNC not in runnable_types:
-        abort(403)
-    return_url = url_for('web.riders', namespace_slug=namespace.slug)
+def _rider_request_for_row(namespace, rider, sync_type):
+    provider, endpoint = sync_type.split('.', 1)
+    if provider == 'pcs':
+        slug = request_rider_slug(rider['pcs_slug'], rider['first_name'], rider['last_name'])
+        params = {'rider_slug': slug} if slug else None
+        identifier = 'PCS slug or name'
+    else:
+        fc_id = rider['first_cycling_id']
+        params = {'rider_id': fc_id} if fc_id and fc_id > 0 else None
+        identifier = 'FirstCycling ID'
+    if params is None:
+        raise ValueError(f"{rider.get('name') or 'Rider #' + str(rider['id'])} needs a valid {identifier}.")
+    if sync_type == FC_RIDER_IMAGE_SYNC:
+        params['season_year'] = namespace.database_year
+    return dict(provider=provider, endpoint=endpoint, params=params,
+                related_to_table='rider', related_to_id=rider['id'])
+
+
+RIDER_FETCH_LABELS = {'rider_data': 'All', 'firstcycling_only': 'FirstCycling', PCS_RIDER_SYNC: 'PCS'}
+
+
+def _rider_fetch_methods():
+    pcs = _can_check_rider_identity()
+    firstcycling = _can_access_panel('team_manager') and _can_run_firstcycling_integrations()
+    allowed = {'rider_data': pcs and firstcycling, 'firstcycling_only': firstcycling, PCS_RIDER_SYNC: pcs}
+    return {method: label for method, label in RIDER_FETCH_LABELS.items() if allowed[method]}
+
+
+def _rider_available_fetch_methods(rider, methods):
+    if not methods or rider.is_deleted or (rider.cyclist_id or 0) <= 0:
+        return {}
+    firstcycling = (_safe_int(getattr(rider, 'first_cycling_id', None)) or 0) > 0
+    pcs = bool(request_rider_slug(rider.pcs_slug, rider.first_name, rider.last_name))
+    available = {'rider_data': pcs and firstcycling, 'firstcycling_only': firstcycling, PCS_RIDER_SYNC: pcs}
+    return {method: label for method, label in methods.items() if available[method]}
+
+
+def _rider_fetch_sync_types(namespace, method):
+    sync_types = {
+        'rider_data': [PCS_RIDER_SYNC, FC_RIDER_SYNC],
+        'firstcycling_only': [FC_RIDER_SYNC],
+    }.get(method, [method])
+    if method in ('rider_data', 'firstcycling_only') and valid_image_year(namespace.database_year):
+        sync_types.append(FC_RIDER_IMAGE_SYNC)
+    return sync_types
+
+
+@web_bp.get('/static/rider-images/<int:year>/<int:rider_id>.png')
+def firstcycling_rider_image(year, rider_id):
     try:
-        rider_ids = _parse_bulk_rider_ids(request.form.get('rider_ids', ''))
-        if not rider_ids:
-            raise ValueError(f'Select between 1 and {MAX_BULK_TASK_RIDERS} valid riders.')
-        requests = _rider_task_requests(namespace, rider_ids, [PCS_RIDER_SYNC, FC_RIDER_SYNC])
-        group = enqueue_group(
-            requests, namespace_id=namespace.id, executed_by_id=current_user.id,
-            message='Fetch Rider Data',
-        )
-        group_ids = [group.id]
-        db.session.commit()
-    except (ValueError, SQLAlchemyError) as exc:
-        db.session.rollback()
-        flash(str(exc) if isinstance(exc, ValueError) else 'Could not queue rider data sync.', 'error')
-        return redirect(return_url)
-    for group_id in group_ids:
-        try:
-            submit_external_group(group_id)
-        except Exception:
-            db.session.rollback()
-            logger.exception('Could not submit rider task group %s', group_id)
-            flash('The group is queued and will be retried by the dispatcher.', 'warning')
-    flash('PCS and FirstCycling rider data sync group queued.', 'success')
-    return redirect(url_for('web.rider_bulk_tasks', tab='groups'))
-
-
-def _save_rider_task_group(namespace, group, runnable_types):
-    action = request.form.get('action', 'create')
-    if action not in ('create', 'save', 'add', 'remove', 'queue', 'cancel'):
-        abort(400)
-    if action != 'create' and group is None:
-        abort(400)
-    if action == 'create' and group is not None:
-        abort(400)
-    workflow_type = request.form.get('workflow_type', group.workflow_type if group else None) or None
-    if workflow_type and workflow_type not in RIDER_CHECK_JOBS:
-        abort(400)
-    sync_types = sorted(set(request.form.getlist('sync_types'))) if 'sync_types' in request.form else (
-        list(group.sync_types) if group else []
-    )
-    if workflow_type:
-        sync_types = sorted(
-            f'{provider}.{PROFILE_ENDPOINT}' for provider in RIDER_BULK_TASK_PROVIDERS[workflow_type]
-        )
-    if not sync_types or any(kind not in (FC_RIDER_SYNC, PCS_RIDER_SYNC) for kind in sync_types):
-        abort(400)
-    if (any(kind not in runnable_types for kind in sync_types)
-            or (workflow_type and workflow_type not in runnable_types)
-            or (group and not _can_run_rider_group(group, runnable_types))):
-        abort(403)
-    if group and group.status != 'draft' and action != 'cancel':
-        abort(409, description='Only draft groups can be edited or queued.')
-    return_url = url_for('web.rider_bulk_tasks', tab='editor', group_id=group.id if group else None)
-    try:
-        if action == 'cancel':
-            cancel_external_group(group.id)
-        elif action == 'remove':
-            rider_id = request.form.get('rider_id', type=int)
-            removed = ExternalCallTask.query.filter_by(
-                task_group_id=group.id, related_to_table='rider', related_to_id=rider_id,
-            ).delete()
-            if not removed:
-                abort(404)
-            remaining = ExternalCallTask.query.filter_by(task_group_id=group.id).all()
-            group.requested_count = len(remaining)
-            if remaining:
-                group.sync_types = sorted({task.sync_type for task in remaining})
-        else:
-            tasks = ExternalCallTask.query.filter_by(task_group_id=group.id).all() if group else []
-            rider_ids = list(dict.fromkeys(task.related_to_id for task in tasks if task.related_to_table == 'rider'))
-            if action in ('create', 'add'):
-                raw_ids = request.form.get('rider_ids', '').strip()
-                added = _parse_bulk_rider_ids(raw_ids) if raw_ids else []
-                if raw_ids and not added:
-                    raise ValueError(f'Enter between 1 and {MAX_BULK_TASK_RIDERS} valid rider IDs.')
-                rider_ids = list(dict.fromkeys(rider_ids + added))
-            if len(rider_ids) > MAX_BULK_TASK_RIDERS:
-                raise ValueError(f'A group can contain up to {MAX_BULK_TASK_RIDERS} riders.')
-            if action == 'queue' and not rider_ids:
-                raise ValueError('Add at least one rider before queuing this group.')
-            requests = _rider_task_requests(namespace, rider_ids, sync_types)
-            message = (request.form.get('name', group.message if group else '') or '').strip()
-            if len(message) > 255:
-                raise ValueError('Enter a group name of up to 255 characters.')
-            if group is None:
-                group = enqueue_group(requests, namespace_id=namespace.id, executed_by_id=current_user.id,
-                                      draft=True, workflow_type=workflow_type)
-            else:
-                replace_draft_requests(group, requests)
-            group.message = message or f'{_external_sync_types_display(sync_types)} bulk request'
-            group.workflow_type = workflow_type
-            # Empty drafts retain the requested methods until riders are added.
-            group.sync_types = sync_types
-            providers = {kind.split('.', 1)[0] for kind in sync_types}
-            group.provider = next(iter(providers)) if len(providers) == 1 else None
-            if action == 'queue':
-                group.status = 'queued'
-                ExternalCallTask.query.filter_by(task_group_id=group.id).update(
-                    dict(status='queued', available_at=datetime.utcnow()), synchronize_session='fetch')
-        group_id = group.id
-        db.session.commit()
-    except (ValueError, SQLAlchemyError) as exc:
-        db.session.rollback()
-        message = str(exc) if isinstance(exc, ValueError) else 'Could not save this task group.'
-        flash(message, 'error')
-        return redirect(return_url)
-    if action == 'queue':
-        try:
-            submit_external_group(group_id)
-        except Exception:
-            db.session.rollback()
-            logger.exception('Could not submit rider task group %s', group_id)
-            flash('The group is queued and will be retried by the dispatcher.', 'warning')
-    flash('Task group cancelled.' if action == 'cancel' else 'Task group queued.' if action == 'queue' else 'Draft saved.', 'success')
-    return redirect(url_for('web.rider_bulk_tasks', tab='editor', group_id=group_id))
+        key = rider_image_key(rider_id, year)
+    except ValueError:
+        abort(404)
+    return send_from_directory(rider_image_directory(), key, mimetype='image/png', max_age=86400)
 
 
 @login_required
 def fetch_rider_data(rider_id):
-    if not (_can_check_rider_identity() and _can_run_firstcycling_integrations()):
+    method = request.form.get('method', 'rider_data')
+    if method not in RIDER_FETCH_LABELS:
+        abort(400)
+    methods = _rider_fetch_methods()
+    if method not in methods:
         abort(403)
     namespace = _get_selected_namespace()
     rider = _load_namespace_roster_rider(namespace, rider_id)
     if rider is None or rider.is_deleted:
         abort(404)
     return_url = url_for('web.rider_detail', namespace_slug=namespace.slug, rider_id=rider_id)
+    if request.form.get('return_to') == 'riders':
+        return_url = url_for('web.riders', namespace_slug=namespace.slug)
     try:
-        requests = _rider_task_requests(namespace, [rider_id], [PCS_RIDER_SYNC, FC_RIDER_SYNC])
+        requests = _rider_task_requests(namespace, [rider_id], _rider_fetch_sync_types(namespace, method))
         create_manual_external_group(
             requests, namespace_id=namespace.id, executed_by_id=current_user.id,
             message=f'Fetch Rider Data: rider #{rider_id}',
@@ -5581,7 +5923,8 @@ def fetch_rider_data(rider_id):
         db.session.rollback()
         flash(str(exc) if isinstance(exc, ValueError) else 'Could not queue rider data fetch.', 'error')
     else:
-        flash('PCS and FirstCycling rider data fetch queued.', 'info')
+        providers = 'PCS and FirstCycling' if method == 'rider_data' else methods[method]
+        flash(f'{providers} rider data fetch queued.', 'info')
     return redirect(return_url)
 
 
@@ -5600,7 +5943,7 @@ def check_rider_identity(rider_id):
         flags = list(dict.fromkeys(request.form.getlist('return_flag')))
         if any(flag not in IDENTITY_REVIEW_FILTERS for flag in flags):
             abort(400)
-        return_url = url_for('web.riders_review', namespace_slug=namespace.slug, tab='identity',
+        return_url = url_for('web.review', namespace_slug=namespace.slug, object='rider', tab='identity',
                              filtered=1, flag=flags, q=(request.form.get('return_q') or '').strip(),
                              page=max(request.form.get('return_page', 1, type=int) or 1, 1))
     slug = request_rider_slug(rider.pcs_slug, rider.first_name, rider.last_name)
@@ -5631,6 +5974,13 @@ def rider_detail(rider_id):
     if rider is None:
         abort(404)
     rider = _enrich_namespace_roster_rider_with_firstcycling(rider)
+    fc_rider_id = _safe_int(getattr(rider, 'first_cycling_id', None))
+    photo_year = getattr(selected_namespace, 'database_year', None)
+    rider_photo_url = None
+    if fc_rider_id and fc_rider_id > 0 and valid_image_year(photo_year):
+        photo_key = rider_image_key(fc_rider_id, photo_year)
+        if (rider_image_directory() / photo_key).is_file():
+            rider_photo_url = url_for('web.firstcycling_rider_image', year=photo_year, rider_id=fc_rider_id)
 
     team = None
     if rider.team_id is not None:
@@ -5700,6 +6050,7 @@ def rider_detail(rider_id):
     profile_context = dict(
         **attribute_context,
         rider=rider,
+        rider_photo_url=rider_photo_url,
         rider_debug_sources=debug_sources,
         pcs_slug_display=pcs_slug_display,
         team=team,
@@ -5712,9 +6063,8 @@ def rider_detail(rider_id):
         rider_history=rider_history,
         attribute_history_at_limit=attribute_history_at_limit,
         selected_namespace=selected_namespace,
-        can_fetch_data=(_can_check_rider_identity() and _can_run_firstcycling_integrations()
-                        and not rider.is_deleted and (_safe_int(getattr(rider, 'first_cycling_id', None)) or 0) > 0
-                        and bool(request_rider_slug(rider.pcs_slug, rider.first_name, rider.last_name))),
+        rider_fetch_methods=_rider_available_fetch_methods(rider, _rider_fetch_methods()),
+        can_add_rider_to_data_manager=not rider.is_deleted and rider_id > 0 and _can_create_data_group('rider'),
         stat_fields=STAT_DELTA_FIELDS,
         back_url=url_for('web.riders' if came_from_riders else 'web.teams'),
         back_label='Back to Riders' if came_from_riders else 'Back to Teams',
@@ -5803,8 +6153,9 @@ def _load_individual_stat_editor(namespace, rider_id, current_stats):
         original = dict(current_stats)
         final = dict(current_stats)
         for edit in edits:
-            original[edit['stat_name']] = edit['original_value']
-            final[edit['stat_name']] = edit['final_value']
+            if not edit['is_approved']:
+                original[edit['stat_name']] = edit['original_value']
+                final[edit['stat_name']] = edit['final_value']
         return {
             'original_stats': original, 'stats': final, 'conflicts': conflicts,
             'editable_rider_fields': editable,
@@ -5963,7 +6314,7 @@ def _load_stats_editor_state(namespace):
     states = session.get('stats_editor_state_by_namespace') or {}
     state = states.get(_stats_editor_session_key(namespace)) or {}
     active_method = (state.get('active_method') or 'by_race').strip().lower()
-    if active_method not in ('by_race', 'by_list', 'log'):
+    if active_method not in ('by_race', 'log'):
         active_method = 'by_race'
 
     filters = _default_stats_editor_race_filters()
@@ -5989,7 +6340,7 @@ def _save_stats_editor_state(namespace, state):
 
 
 def _set_stats_editor_active_method(namespace, active_method):
-    if active_method not in ('by_race', 'by_list', 'log'):
+    if active_method not in ('by_race', 'log'):
         return
     state = _load_stats_editor_state(namespace)
     state['active_method'] = active_method
@@ -6185,12 +6536,11 @@ def identities(kind):
 
 
 @web_bp.route('/races', methods=['GET', 'POST'], endpoint='races')
-@web_bp.route('/riders/bulk-editor', methods=['GET', 'POST'], endpoint='bulk_editor')
 @web_bp.route('/riders/stat-edit-log', methods=['GET', 'POST'], endpoint='stat_edit_log')
 @web_bp.route('/stats-editor', methods=['GET', 'POST'])
 @login_required
 def stats_editor():
-    """Stats editor with race results, lists, and a namespace-wide edit log."""
+    """Stats editor with race results and a namespace-wide edit log."""
     if not _can_access_panel('stat_editor'):
         abort(403)
 
@@ -6198,23 +6548,9 @@ def stats_editor():
     selected_namespace = _get_selected_namespace(available_namespaces)
     selected_year, selected_gender = _resolve_namespace_season(selected_namespace)
     season_selected = selected_namespace is not None and selected_year is not None
-    if request.endpoint == 'web.bulk_editor':
-        bulk_tab = request.args.get('tab', 'lists')
-        if bulk_tab not in ('lists', 'editor'):
-            abort(400)
-        if bulk_tab == 'editor':
-            if 'list_id' in request.args:
-                list_id = request.args.get('list_id', type=int)
-                if list_id is None or list_id < 1:
-                    abort(404)
-                return stats_editor_list_detail(list_id)
-            if _can_create_stats() or _can_attribute_action('update'):
-                return bulk_editor_new()
-            return render_template('bulk_editor_empty.html', selected_namespace=selected_namespace)
     editor_state = _load_stats_editor_state(selected_namespace)
     page_methods = {
         'web.races': 'by_race',
-        'web.bulk_editor': 'by_list',
         'web.stat_edit_log': 'log',
     }
     page_endpoints = {method: endpoint for endpoint, method in page_methods.items()}
@@ -6241,7 +6577,7 @@ def stats_editor():
             })
         elif action == 'set_method':
             requested_method = (request.form.get('method', type=str) or 'by_race').strip().lower()
-            if requested_method in ('by_race', 'by_list', 'log'):
+            if requested_method in ('by_race', 'log'):
                 next_state['active_method'] = requested_method
         elif action == 'clear_filters':
             next_state['active_method'] = 'by_race'
@@ -6267,20 +6603,6 @@ def stats_editor():
     races = []
     race_status_map = {}
     stage_status_map = {}
-    list_entries = []
-    selected_list_id = None
-    selected_list = None
-    list_items = []
-    list_riders = []
-    list_search_rider = ''
-    list_search_team = ''
-    list_search_results = []
-    list_item_rider_ids = set()
-    list_scope_status = {
-        'total_changes': 0,
-        'approved_changes': 0,
-        'unapproved_changes': 0,
-    }
     filter_choices = {
         'classifications': [],
         'has_unclassified': False,
@@ -6397,46 +6719,6 @@ def stats_editor():
         else:
             races = filtered_races
 
-    if active_method == 'by_list':
-        list_entries = _load_namespace_stat_lists(selected_namespace)
-        creator_ids = {item.get('created_by_id') for item in list_entries} - {None}
-        creators = {user.id: user.username for user in User.query.filter(User.id.in_(creator_ids)).all()} if creator_ids else {}
-        for item in list_entries:
-            item.setdefault('list_type', 'stat')
-            item['creator_label'] = creators.get(item.get('created_by_id'), 'Unknown creator')
-        creator_choices = sorted(
-            {(str(item.get('created_by_id') or 'unknown'), item['creator_label']) for item in list_entries},
-            key=lambda choice: choice[1].casefold(),
-        )
-        name_filter = (request.args.get('list_name') or '').strip()
-        creator_filter = (request.args.get('creator_id') or '').strip()
-        type_filter = (request.args.get('list_type') or '').strip()
-        if type_filter not in ('', 'stat', 'attribute'):
-            abort(400)
-        list_entries = [item for item in list_entries
-                        if (not name_filter or name_filter.casefold() in item['list_name'].casefold())
-                        and (not creator_filter or str(item.get('created_by_id') or 'unknown') == creator_filter)
-                        and (not type_filter or item['list_type'] == type_filter)]
-        pending_lists = [item for item in list_entries
-                         if item['list_type'] == 'stat'
-                         and item.get('total_changes', 0) > item.get('approved_changes', 0)]
-        attribute_lists = [item for item in list_entries if item['list_type'] == 'attribute']
-        if pending_lists or attribute_lists:
-            engine = create_engine(selected_namespace.build_connection_string())
-            try:
-                with engine.connect() as conn:
-                    _ensure_namespace_database_connection(conn, selected_namespace)
-                    for item in pending_lists:
-                        fingerprint = _list_pending_submission_fingerprint(conn, item['id'])
-                        item['status']['is_submitted'] = _list_submission_matches(
-                            selected_namespace, item['id'], fingerprint,
-                        )
-                    attribute_summaries = _attribute_list_summaries(conn, [item['id'] for item in attribute_lists])
-                    for item in attribute_lists:
-                        item['approval_status'], item['total_changes'] = attribute_summaries.get(item['id'], ('Draft', 0))
-            finally:
-                engine.dispose()
-
     log_page = max(1, request.args.get('log_page', 1, type=int))
     log_entries = []
     if active_method == 'log' and selected_namespace is not None:
@@ -6446,7 +6728,6 @@ def stats_editor():
 
     return render_template(
         'stats_editor.html',
-        creator_choices=creator_choices if active_method == 'by_list' else [],
         log_entries=log_entries[:100],
         log_has_next=len(log_entries) > 100,
         log_page=log_page,
@@ -6458,20 +6739,11 @@ def stats_editor():
         races=races,
         race_status_map=race_status_map,
         stage_status_map=stage_status_map,
-        list_entries=list_entries,
-        selected_list_id=selected_list_id,
-        selected_list=selected_list,
-        list_riders=list_riders,
-        list_item_rider_ids=list_item_rider_ids,
-        list_search_rider=list_search_rider,
-        list_search_team=list_search_team,
-        list_search_results=list_search_results,
-        list_scope_status=list_scope_status,
         filter_choices=filter_choices,
         selected_filters=selected_filters,
         can_manage_identities=current_user.has_permission('identities', 'read'),
-        can_create_stats=_can_create_stats() or _can_attribute_action('update'),
         can_fetch_race_results=_can_download_stats(), race_selection_limit=MAX_BULK_TASK_RACES,
+        can_add_races_to_data_manager=_can_create_data_group('race'),
         race_selection_today=datetime.utcnow().date(),
     )
 
@@ -6556,33 +6828,6 @@ def _search_stat_list_riders(namespace, rider_ids, list_search_rider, list_searc
     return list_search_results
 
 
-@web_bp.route('/riders/bulk-editor/new')
-@login_required
-def bulk_editor_new():
-    list_type = request.args.get('list_type', 'stat' if _can_create_stats() else 'attribute')
-    if list_type not in ('stat', 'attribute'):
-        abort(400)
-    can_create_attribute_list = _can_attribute_action('update')
-    if not _can_rider_list_action(list_type, 'create'):
-        abort(403)
-    namespace = _get_selected_namespace(_get_accessible_namespaces())
-    year, gender = _resolve_namespace_season(namespace)
-    if namespace is None or year is None or not gender:
-        flash('Select a namespace with Database Year and Gender before starting a list.', 'warning')
-        return redirect(url_for('web.bulk_editor'))
-    rider_term = (request.args.get('list_search_rider') or '').strip()
-    team_term = (request.args.get('list_search_team') or '').strip()
-    return render_template(
-        'bulk_editor_new.html', new_list=True, selected_namespace=namespace,
-        list_type=list_type, can_create_attribute_list=can_create_attribute_list,
-        can_create_stat_list=_can_create_stats(),
-        draft_list_name=request.args.get('list_name', '').strip()[:120],
-        list_search_rider=rider_term, list_search_team=team_term,
-        list_search_results=_search_stat_list_riders(namespace, [], rider_term, team_term),
-        list_item_rider_ids=set(), stat_fields=STAT_DELTA_FIELDS,
-    )
-
-
 @web_bp.route('/stats-editor/lists/<int:list_id>/rename', methods=['POST'])
 @login_required
 def stats_editor_rename_list(list_id):
@@ -6594,7 +6839,7 @@ def stats_editor_rename_list(list_id):
     name = (request.form.get('list_name') or '').strip()
     if not name or len(name) > 120:
         flash('Enter a list name between 1 and 120 characters.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id))
     engine = create_engine(namespace.build_connection_string())
     try:
         with engine.begin() as conn:
@@ -6608,7 +6853,7 @@ def stats_editor_rename_list(list_id):
                 abort(404)
     finally:
         engine.dispose()
-    return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+    return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
 
 @web_bp.route('/stats-editor/lists/create', methods=['POST'])
@@ -6631,11 +6876,11 @@ def stats_editor_create_list():
         rider_ids = [rider_id] if rider_id is not None else []
     if not bulk_selection and not list_name and not rider_ids:
         flash('List Name is required.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_type=list_type))
+        return redirect(url_for('web.data_manager_index'))
 
     if len(list_name) > 120:
         flash('List names must be 120 characters or fewer.', 'warning')
-        return redirect(url_for('web.bulk_editor_new'))
+        return redirect(url_for('web.data_manager_index'))
     if not list_name:
         list_name = f'Draft list - {datetime.utcnow():%Y-%m-%d %H:%M:%S} - {secrets.token_hex(3)}'
 
@@ -6670,7 +6915,7 @@ def stats_editor_create_list():
                 rider_exists = conn.execute(text('SELECT id FROM rider WHERE id=:id'), {'id': rider_id}).first()
                 if rider_exists is None:
                     flash('That rider was not found in this namespace CDB.', 'warning')
-                    return redirect(url_for('web.bulk_editor_new'))
+                    return redirect(url_for('web.data_manager_index'))
             stat_list_columns = {
                 row[0]
                 for row in conn.execute(
@@ -6688,8 +6933,8 @@ def stats_editor_create_list():
             if not stat_list_columns:
                 raise RuntimeError('rider_list table is missing in namespace database')
             if list_type == 'attribute' and 'list_type' not in stat_list_columns:
-                flash('This namespace needs the Bulk Editor list type schema update before creating Attribute Lists.', 'error')
-                return redirect(url_for('web.bulk_editor_new', list_type=list_type))
+                flash('This namespace needs the list type schema update before creating Attribute Lists.', 'error')
+                return redirect(url_for('web.data_manager_index'))
 
             insert_columns = ['list_name']
             insert_values = [':list_name']
@@ -6741,7 +6986,7 @@ def stats_editor_create_list():
 
     flash(f"Created list '{list_name}'.", 'success')
     return redirect(url_for(
-        'web.bulk_editor', tab='editor', list_id=new_list_id,
+        'web.data_manager_batch', list_id=new_list_id,
         list_search_rider=request.form.get('list_search_rider', ''),
         list_search_team=request.form.get('list_search_team', ''),
     ))
@@ -6760,19 +7005,21 @@ def stats_editor_add_list_rider(list_id):
 
     if rider_id is None and first_cycling_id is None:
         flash('Select a rider to add.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
     available_namespaces = _get_accessible_namespaces()
     selected_namespace = _get_selected_namespace(available_namespaces)
     if selected_namespace is None:
         flash('Select a namespace before adding riders.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
     connection_string = selected_namespace.build_connection_string()
     engine = create_engine(connection_string)
     try:
         with engine.begin() as conn:
             list_type = _lock_editable_stat_list(conn, selected_namespace, list_id)
+            if _data_manager_batch_group_id(conn, list_id) is not None:
+                abort(409, description="The Data Manager batch has a fixed rider selection.")
             if not _can_rider_list_action(list_type, 'update'):
                 abort(403)
             rider_row = conn.execute(
@@ -6792,7 +7039,7 @@ def stats_editor_add_list_rider(list_id):
             ).mappings().first()
             if rider_row is None:
                 flash('That rider was not found in this namespace CDB.', 'warning')
-                return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+                return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
             conn.execute(
                 text(
@@ -6816,7 +7063,7 @@ def stats_editor_add_list_rider(list_id):
     finally:
         engine.dispose()
 
-    return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+    return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
 
 @web_bp.route('/stats-editor/lists/<int:list_id>/toggle-rider', methods=['POST'])
@@ -6832,19 +7079,21 @@ def stats_editor_toggle_list_rider(list_id):
     list_search_team = (request.form.get('list_search_team', type=str) or '').strip()
 
     if rider_id is None and first_cycling_id is None:
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
     available_namespaces = _get_accessible_namespaces()
     selected_namespace = _get_selected_namespace(available_namespaces)
     if selected_namespace is None:
         flash('Select a namespace before editing list riders.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
     connection_string = selected_namespace.build_connection_string()
     engine = create_engine(connection_string)
     try:
         with engine.begin() as conn:
             list_type = _lock_editable_stat_list(conn, selected_namespace, list_id)
+            if _data_manager_batch_group_id(conn, list_id) is not None:
+                abort(409, description="The Data Manager batch has a fixed rider selection.")
             if not _can_rider_list_action(list_type, 'update'):
                 abort(403)
             rider_row = conn.execute(
@@ -6864,7 +7113,7 @@ def stats_editor_toggle_list_rider(list_id):
             ).mappings().first()
             if rider_row is None:
                 flash('That rider is not linked in this namespace CDB yet.', 'warning')
-                return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+                return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
             rider_id = rider_row['id']
 
             if is_checked:
@@ -6926,9 +7175,22 @@ def stats_editor_toggle_list_rider(list_id):
     finally:
         engine.dispose()
 
-    return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
+    return redirect(url_for('web.data_manager_batch', list_id=list_id, list_search_rider=list_search_rider, list_search_team=list_search_team))
 
 
+@web_bp.get('/riders/bulk-editor')
+def redirect_old_batch_link():
+    """Keep previously shared links that identify a specific edit batch."""
+    list_id = request.args.get('list_id', type=int)
+    if request.args.get('tab') != 'editor' or not list_id or list_id < 1:
+        abort(404)
+    return redirect(url_for(
+        'web.data_manager_batch', list_id=list_id,
+        namespace_slug=getattr(g, 'requested_namespace_slug', None),
+    ))
+
+
+@web_bp.route('/data-manager/batches/<int:list_id>', endpoint='data_manager_batch')
 @web_bp.route('/stats-editor/lists/<int:list_id>')
 @login_required
 def stats_editor_list_detail(list_id):
@@ -6939,7 +7201,6 @@ def stats_editor_list_detail(list_id):
     selected_namespace = _get_selected_namespace(available_namespaces)
     if selected_namespace is None:
         abort(404)
-    _set_stats_editor_active_method(selected_namespace, 'by_list')
 
     connection_string = selected_namespace.build_connection_string()
     engine = create_engine(connection_string)
@@ -6959,6 +7220,9 @@ def stats_editor_list_detail(list_id):
             ).mappings().first()
             if list_row is None:
                 abort(404)
+            data_group_id = _data_manager_batch_group_id(conn, list_id)
+            data_group = data_manager.group_by_id(conn, data_group_id) if data_group_id else None
+            group_is_open = data_group is None or data_group['status'] == 'open'
             is_attribute_list = list_row['list_type'] == 'attribute'
             list_is_approved = not is_attribute_list and _stat_list_is_approved(conn, list_id)
             rider_ids = conn.execute(
@@ -7091,13 +7355,13 @@ def stats_editor_list_detail(list_id):
         editable_rider_fields=editable_rider_fields,
         attribute_fields={rider_id: {field['name']: field for field in fields}
                           for rider_id, fields in attribute_fields.items()} if is_attribute_list else {},
-        can_edit_attributes=is_attribute_list and _can_attribute_action('update'),
-        can_approve_attributes=is_attribute_list and _can_attribute_action('approve'),
+        can_edit_attributes=group_is_open and is_attribute_list and _can_attribute_action('update'),
+        can_approve_attributes=group_is_open and is_attribute_list and _can_attribute_action('approve'),
         can_approve_attribute_list=is_attribute_list and can_approve_attribute_list,
         list_is_approved=list_is_approved,
-        can_manage_list=_can_rider_list_action(list_row['list_type'], 'update') and not list_is_approved,
-        can_start_list=_can_create_stats() or _can_attribute_action('update'),
-        can_create_stats=_can_rider_list_action(list_row['list_type'], 'create') and not list_is_approved,
+        can_manage_list=data_group is None and _can_rider_list_action(list_row['list_type'], 'update') and not list_is_approved,
+        can_create_stats=group_is_open and _can_rider_list_action(list_row['list_type'], 'create') and not list_is_approved,
+        data_group=data_group,
         is_submitted_for_approval=is_submitted_for_approval,
         rows=rows,
         list_search_rider=list_search_rider,
@@ -7108,8 +7372,8 @@ def stats_editor_list_detail(list_id):
         scope_delta_status=scope_delta_status,
         stat_conflicts=stat_conflicts,
         stat_fields=STAT_DELTA_FIELDS,
-        can_approve_stats=not is_attribute_list and _can_approve_stats() and not list_is_approved,
-        can_update_stats=not is_attribute_list and _can_update_stats() and not list_is_approved,
+        can_approve_stats=group_is_open and not is_attribute_list and _can_approve_stats() and not list_is_approved,
+        can_update_stats=group_is_open and not is_attribute_list and _can_update_stats() and not list_is_approved,
     )
 
 
@@ -7122,24 +7386,24 @@ def stats_editor_save_list_stat_deltas(list_id):
     raw_changes = request.form.get('changes_json', type=str) or ''
     if not raw_changes.strip():
         flash('No stat changes detected.', 'info')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
     try:
         parsed_changes = json.loads(raw_changes)
     except json.JSONDecodeError:
         flash('Invalid stat changes payload.', 'error')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
     if not isinstance(parsed_changes, list):
         flash('Invalid stat changes format.', 'error')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
 
     available_namespaces = _get_accessible_namespaces()
     selected_namespace = _get_selected_namespace(available_namespaces)
     if selected_namespace is None:
         flash('Select a namespace before saving stat changes.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
     rider_ids = {
         _safe_int(item.get('first_cycling_rider_id'))
@@ -7311,7 +7575,7 @@ def stats_editor_save_list_stat_deltas(list_id):
     finally:
         engine.dispose()
 
-    return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+    return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
 
 def _stat_list_is_approved(conn, list_id):
@@ -7325,6 +7589,11 @@ def _stat_list_is_approved(conn, list_id):
 def _lock_editable_stat_list(conn, namespace, list_id, required_type=None):
     """Serialize edits with approval, and reject edits once any batch was approved."""
     _ensure_namespace_database_connection(conn, namespace)
+    group_id = _data_manager_batch_group_id(conn, list_id)
+    if group_id is not None:
+        group = data_manager.group_by_id(conn, group_id, lock=True)
+        if group is None or group['status'] != 'open':
+            abort(409, description='Reopen the Data Manager group before changing this batch.')
     list_type = conn.execute(text("""
         SELECT COALESCE(to_jsonb(l)->>'list_type', 'stat') FROM rider_list l WHERE id=:id FOR UPDATE
     """), {'id': list_id}).scalar_one_or_none()
@@ -7335,6 +7604,12 @@ def _lock_editable_stat_list(conn, namespace, list_id, required_type=None):
     if list_type == 'stat' and _stat_list_is_approved(conn, list_id):
         abort(409, description='Approved lists are read-only.')
     return list_type
+
+
+def _data_manager_batch_group_id(conn, list_id):
+    return conn.scalar(text("""
+        SELECT (to_jsonb(l)->>'data_manager_group_id')::integer FROM rider_list l WHERE id=:id
+    """), {'id': list_id})
 
 
 def _attribute_list_summaries(conn, list_ids):
@@ -7394,7 +7669,7 @@ def _list_is_submitted_for_approval(namespace, list_id):
 def stats_editor_submit_list_for_approval(list_id):
     if not _can_update_stats():
         abort(403)
-    target = url_for('web.bulk_editor', tab='editor', list_id=list_id)
+    target = url_for('web.data_manager_batch', list_id=list_id)
     namespace = _get_selected_namespace(_get_accessible_namespaces())
     if namespace is None:
         flash('Select a namespace before submitting stat changes.', 'warning')
@@ -7424,7 +7699,7 @@ def stats_editor_submit_list_for_approval(list_id):
         db.session.commit()
         try:
             notified = notify_discord_stat_list_saved(
-                namespace, list_id, list_name, url_for('web.bulk_editor', tab='editor', list_id=list_id, _external=True),
+                namespace, list_id, list_name, url_for('web.data_manager_batch', list_id=list_id, _external=True),
                 pending_count, saved_by=current_user.username,
             )
         except Exception:
@@ -7454,6 +7729,9 @@ def stats_editor_approve_list_attributes(list_id):
             approved_count = attribute_changes.approve_list(
                 conn, list_id, current_user.id, authorize=current_user.has_permission,
             )
+            group_id = _data_manager_batch_group_id(conn, list_id)
+            if group_id is not None and approved_count:
+                data_manager.log_event(conn, group_id, current_user.id, 'approved attrs', approved_count)
     except HTTPException:
         raise
     except PermissionError:
@@ -7470,7 +7748,7 @@ def stats_editor_approve_list_attributes(list_id):
             flash('This list has no pending attribute changes to approve.', 'info')
     finally:
         engine.dispose()
-    return redirect(url_for('web.bulk_editor', namespace_slug=namespace.slug, tab='editor', list_id=list_id))
+    return redirect(url_for('web.data_manager_batch', namespace_slug=namespace.slug, list_id=list_id))
 
 
 @web_bp.route('/stats-editor/lists/<int:list_id>/approve-stat-deltas', methods=['POST'])
@@ -7483,7 +7761,7 @@ def stats_editor_approve_list_stat_deltas(list_id):
     selected_namespace = _get_selected_namespace(available_namespaces)
     if selected_namespace is None:
         flash('Select a namespace before approving stat changes.', 'warning')
-        return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+        return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
     connection_string = selected_namespace.build_connection_string()
     engine = create_engine(connection_string)
@@ -7496,7 +7774,7 @@ def stats_editor_approve_list_stat_deltas(list_id):
                 selected_namespace, list_id, _list_pending_submission_fingerprint(conn, list_id),
             ):
                 flash('Submit the current saved changes for approval before approving this list.', 'warning')
-                return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+                return redirect(url_for('web.data_manager_batch', list_id=list_id))
             conflicts = _load_scope_stat_change_conflicts(
                 conn,
                 """
@@ -7507,7 +7785,7 @@ def stats_editor_approve_list_stat_deltas(list_id):
             )
             if conflicts:
                 flash(f'Resolve {len(conflicts)} stat conflict(s) before approving this list.', 'warning')
-                return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+                return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
             applied_count = _apply_scope_stat_changes_to_cdb(
                 conn,
@@ -7533,6 +7811,9 @@ def stats_editor_approve_list_stat_deltas(list_id):
                 'SELECT DISTINCT rider_id FROM stat_changes WHERE race_result_id IS NULL AND stat_list_id=:list_id'
             ), {'list_id': list_id}).scalars().all())
             approved_count = result.rowcount or 0
+            group_id = _data_manager_batch_group_id(conn, list_id)
+            if group_id is not None and approved_count:
+                data_manager.log_event(conn, group_id, current_user.id, 'approved stats', approved_count)
     except HTTPException:
         raise
     except Exception:
@@ -7556,7 +7837,7 @@ def stats_editor_approve_list_stat_deltas(list_id):
     else:
         flash('No pending stat changes to approve.', 'info')
 
-    return redirect(url_for('web.bulk_editor', tab='editor', list_id=list_id))
+    return redirect(url_for('web.data_manager_batch', list_id=list_id))
 
 
 @web_bp.route('/releases', methods=['GET', 'POST'])
@@ -7566,11 +7847,12 @@ def releases():
     if not _can_access_panel('release_manager'):
         abort(403)
 
-    valid_tabs = ('catalog', 'create', 'overview', 'stats', 'palmares', 'photos')
+    change_tabs = {'stats': 'rider_stats', 'attributes': 'rider_attributes', 'identity': 'rider_identity', 'other': 'other'}
+    valid_tabs = ('catalog', 'create', 'overview', *change_tabs)
     active_tab = (request.args.get('tab', type=str) or 'catalog').strip().lower()
     if active_tab not in valid_tabs:
         return redirect(url_for('web.releases', tab='catalog'))
-    detail_tabs = ('overview', 'stats', 'palmares', 'photos')
+    detail_tabs = ('overview', *change_tabs)
 
     available_namespaces = _get_accessible_namespaces()
     selected_namespace = _get_selected_namespace(available_namespaces)
@@ -7588,24 +7870,18 @@ def releases():
         version = _next_release_version(selected_namespace)
         release_name = (request.form.get('release_name', type=str) or '').strip() or None
         release_notes = (request.form.get('release_notes', type=str) or '').strip() or None
-        change_types = _release_change_types_from_form()
-        release_type = _release_type_from_change_types(change_types)
-        if not release_type:
-            flash('Select at least one change type for this release.', 'error')
-            return redirect(url_for('web.releases', tab='create'))
-
         try:
             release = _create_namespace_release(
                 selected_namespace,
                 {
                     'version': version,
                     'release_name': release_name,
-                    'release_type': release_type,
+                    'release_type': '',
                     'status': 'draft',
                     'release_notes': release_notes,
-                    'include_stats_editor_changes': bool(change_types.get('stats_editor')),
-                    'include_palmares_changes': bool(change_types.get('palmares')),
-                    'include_photo_changes': bool(change_types.get('photos')),
+                    'include_stats_editor_changes': False,
+                    'include_palmares_changes': False,
+                    'include_photo_changes': False,
                     'created_by_id': current_user.id,
                 },
             )
@@ -7670,26 +7946,6 @@ def releases():
         return redirect(url_for('web.releases', tab='catalog'))
 
     if request.method == 'POST' and active_tab == 'overview':
-        if request.form.get('save_change_types'):
-            if not _can_update_releases():
-                abort(403)
-
-            if selected_namespace is None:
-                flash('Select a namespace before editing release change types.', 'warning')
-                return redirect(url_for('web.releases', tab='overview', release_id=selected_release.id))
-
-            change_types = _release_change_types_from_form()
-            try:
-                stats_rows = _save_release_change_type_selection(selected_namespace, selected_release, change_types)
-                flash(
-                    f'Updated release change types. Synced {stats_rows} stat change row(s).',
-                    'success',
-                )
-            except Exception:
-                logger.exception('Failed to update release change types for release %s', selected_release.id)
-                flash('Failed to update release change types.', 'error')
-            return redirect(url_for('web.releases', tab='overview', release_id=selected_release.id))
-
         if request.form.get('save_release_notes'):
             if not _can_update_releases():
                 abort(403)
@@ -7745,7 +8001,7 @@ def releases():
         review_build_result = None
         try:
             if current_status == 'draft' and next_status == 'review':
-                review_build_result = _build_review_artifacts_for_release(selected_namespace, selected_release)
+                review_build_result = _submit_release_for_review(selected_namespace, selected_release, current_user.id)
 
             selected_release.status = next_status
             if next_status == 'published':
@@ -7757,7 +8013,8 @@ def releases():
                 'published_by_id': selected_release.published_by_id,
                 'published_at': selected_release.published_at,
             }
-            _update_namespace_release_fields(selected_namespace, selected_release.id, release_updates)
+            if (current_status, next_status) != ('draft', 'review'):
+                _update_namespace_release_fields(selected_namespace, selected_release.id, release_updates)
             AuditLog.log_action(
                 AuditAction.RELEASE_STATUS_CHANGED, current_user,
                 resource_type=f'namespace:{selected_namespace.id}:release',
@@ -7773,7 +8030,7 @@ def releases():
                 flash(
                     (
                         f'Release files generated with '
-                        f'{review_build_result["applied_changes"]} applied stat change(s): '
+                        f'{review_build_result["applied_changes"]} applied CDB field change(s): '
                         f'{len(review_build_result["files"])} file(s)'
                     ),
                     'success',
@@ -7824,6 +8081,28 @@ def releases():
         'total_edits': 0,
     }
     stats_included_items = []
+    change_rows = []
+    change_type_labels = ''
+    has_other_changes = False
+    if selected_release is not None and active_tab in detail_tabs:
+        engine = create_engine(selected_namespace.build_connection_string())
+        try:
+            with engine.connect() as conn:
+                _ensure_namespace_database_connection(conn, selected_namespace)
+                all_changes = release_changes.load_changes(
+                    conn, selected_namespace.pcm_version or 'PCM2025', selected_release.id,
+                    draft=_is_draft_release_status(selected_release.status),
+                )
+        finally:
+            engine.dispose()
+        change_type_labels = release_changes.type_labels(row['change_type'] for row in all_changes)
+        has_other_changes = any(row['change_type'] not in release_changes.CHANGE_TYPES for row in all_changes)
+        change_type = change_tabs.get(active_tab)
+        change_rows = [
+            row for row in all_changes
+            if row['change_type'] == change_type
+            or (change_type == 'other' and row['change_type'] not in release_changes.CHANGE_TYPES)
+        ]
     release_files = []
     next_release_version = (
         _next_release_version(selected_namespace)
@@ -7852,11 +8131,6 @@ def releases():
 
     if selected_namespace is not None and selected_release is not None and active_tab == 'overview':
         release_files = _load_namespace_release_files(selected_namespace, selected_release.id)
-        stats_release_summary = _load_namespace_stats_release_summary(
-            selected_namespace,
-            selected_release.id,
-            selected_release.status,
-        )
 
     return render_template(
         'releases.html',
@@ -7869,6 +8143,10 @@ def releases():
         next_release_version=next_release_version,
         stats_release_summary=stats_release_summary,
         stats_included_items=stats_included_items,
+        change_rows=change_rows,
+        change_type_labels=change_type_labels,
+        has_other_changes=has_other_changes,
+        change_type_title=release_changes.CHANGE_TYPES.get(change_tabs.get(active_tab), 'Other CDB Changes'),
         release_files=release_files,
         can_create_releases=current_user.has_permission('releases', 'create'),
         can_update_releases=_can_update_releases(),
@@ -8557,6 +8835,12 @@ def pcs_race_link_cdb(race_slug, year):
     return redirect(url_for('web.pcs_race_detail', race_slug=race_slug, year=year))
 
 
+def _race_result_request(race):
+    return dict(provider='firstcycling', endpoint=RACE_RESULTS_ENDPOINT,
+                params=dict(race_id=race.race_id, season_year=race.season_year, gender=race.gender),
+                related_to_table='firstcycling_races', related_to_id=race.id)
+
+
 @web_bp.route('/races/fetch-results', methods=['POST'])
 @login_required
 def race_bulk_fetch_results():
@@ -8585,11 +8869,9 @@ def race_bulk_fetch_results():
                 and (row.start_date is None or row.start_date <= datetime.utcnow().date())}
     if set(ids) != eligible:
         abort(400, description='One or more races are unavailable in this namespace season or have conflicting mappings.')
+    races_by_id = {race.race_id: race for race in races}
     group = create_manual_external_group(
-        [dict(provider='firstcycling', endpoint=RACE_RESULTS_ENDPOINT,
-              params=dict(race_id=race_id, season_year=year, gender=gender),
-              related_to_table='firstcycling_races', related_to_id=next(race.id for race in races if race.race_id == race_id))
-         for race_id in ids],
+        [_race_result_request(races_by_id[race_id]) for race_id in ids],
         namespace_id=namespace.id, executed_by_id=current_user.id,
         provider='firstcycling', workflow_type='fc_race_results', season_year=year, gender=gender,
         message=f'Fetch Race Results: {len(ids)} races ({year}, {gender})',
@@ -9202,7 +9484,7 @@ def _audit_resource_links(entries):
                 elif kind == 'release':
                     endpoint, values = 'web.releases', {'tab': 'overview', 'release_id': resource_id}
                 elif kind == 'stat_list':
-                    endpoint, values = 'web.stats_editor_list_detail', {'list_id': resource_id}
+                    endpoint, values = 'web.data_manager_batch', {'list_id': resource_id}
                 elif kind == 'individual':
                     endpoint, values = 'web.rider_detail', {'rider_id': resource_id}
                 if endpoint:
@@ -9377,7 +9659,6 @@ def admin_integrations_index():
         'can_view_manual': can_view_manual,
         'can_view_scheduler': can_view_scheduler,
         'sync_type_display': _external_sync_type_display,
-        'sync_types_display': _external_sync_types_display,
         'sync_views': EXTERNAL_SYNC_TYPE_LABELS,
     }
     if tab == 'manual':
@@ -9456,9 +9737,15 @@ def admin_integrations_index():
             if filters[name]:
                 groups = groups.filter(column == filters[name])
         if filters['sync_view'] and filters['sync_view'] != 'all':
+            sync_view = filters['sync_view']
+            provider, _, endpoint = sync_view.partition('.')
             groups = groups.filter(or_(
-                ExternalCallTaskGroup.sync_types.contains([filters['sync_view']]),
-                ExternalCallTaskGroup.workflow_type == filters['sync_view'],
+                ExternalCallTaskGroup.workflow_type == sync_view,
+                ExternalCallTask.query.filter(
+                    ExternalCallTask.task_group_id == ExternalCallTaskGroup.id,
+                    ExternalCallTask.provider == provider,
+                    ExternalCallTask.endpoint == endpoint,
+                ).exists(),
             ))
         if filters['year']:
             year = request.args.get('year', type=int)
@@ -9646,7 +9933,7 @@ def external_call_group_detail(group_id):
         'admin/external_call_group.html',
         group=group,
         tasks=tasks,
-        sync_type_label=_external_sync_types_display(group.sync_types),
+        workflow_label=_external_sync_type_display(group.workflow_type),
         details=details if isinstance(details, dict) else {},
     ))
     response.cache_control.no_store = True
@@ -9919,7 +10206,7 @@ def admin_namespace_detail(namespace_id):
     namespace = Namespace.query.get_or_404(namespace_id)
     metadata_form = NamespaceMetadataForm(obj=namespace)
     metadata_form.pcm_version.choices = current_app.config['PCM_VERSIONS']
-    
+
     return render_template('admin/namespace_detail.html',
                          namespace=namespace,
                          metadata_form=metadata_form,
@@ -9992,7 +10279,7 @@ def admin_namespace_create():
         abort(403)
 
     form = NamespaceForm()
-    
+
     # Populate PCM version choices from config
     form.pcm_version.choices = [('', '-- Select Version --')] + current_app.config['PCM_VERSIONS']
     clone_sources = []
@@ -10012,7 +10299,7 @@ def admin_namespace_create():
             abort(403)
         if request.form.get('source_namespace') not in {str(source.id) for source in clone_sources}:
             abort(403)
-    
+
     if request.method == 'POST':
         form.slug.data = _build_namespace_slug(form.name.data, form.gender.data)
 
@@ -10268,7 +10555,7 @@ def admin_namespace_create():
             db.session.rollback()
         
         return redirect(url_for('web.admin_namespace_detail', namespace_id=namespace.id))
-    
+
     return render_template('admin/namespace_form.html', form=form, active_section='namespaces')
 
 
@@ -10476,15 +10763,15 @@ def admin_namespace_update_status(namespace_id):
 
     namespace = Namespace.query.get_or_404(namespace_id)
     new_status = request.form.get('status')
-    
+
     if new_status not in ['active', 'draft', 'archived']:
         return {'error': 'Invalid status'}, 400
-    
+
     namespace.status = new_status
     db.session.commit()
-    
+
     flash(f'Namespace "{namespace.name}" status updated to {new_status}', 'success')
-    
+
     # Redirect back to detail page if coming from there, otherwise to list
     return redirect(request.referrer or url_for('web.admin_namespaces'))
 
@@ -10500,7 +10787,7 @@ def admin_user_create():
         abort(403)
 
     form = UserCreateForm()
-    
+
     if form.validate_on_submit():
         # Check if username already exists
         existing = User.query.filter_by(username=form.username.data).first()
@@ -10534,7 +10821,7 @@ def admin_user_create():
             invite_url=invite_url,
             active_section='users',
         )
-    
+
     return render_template('admin/user_form.html', form=form, active_section='users')
 
 
@@ -10547,13 +10834,13 @@ def admin_user_detail(user_id):
         abort(403)
 
     user = User.query.get_or_404(user_id)
-    
+
     # Get all roles for assignment
     all_roles = Role.query.order_by(Role.display_name).all()
 
     # Get user's current roles
     user_roles = user.roles.all() if hasattr(user, 'roles') else []
-    
+
     return render_template('admin/user_detail.html', 
                          user=user, 
                          all_roles=all_roles,
@@ -10570,15 +10857,15 @@ def admin_user_toggle_status(user_id):
         abort(403)
 
     user = User.query.get_or_404(user_id)
-    
+
     # Prevent deactivating yourself
     if user.id == current_user.id:
         flash('You cannot deactivate your own account', 'error')
         return redirect(url_for('web.admin_user_detail', user_id=user_id))
-    
+
     user.is_active = not user.is_active
     db.session.commit()
-    
+
     status = 'activated' if user.is_active else 'deactivated'
     flash(f'User "{user.username}" has been {status}', 'success')
     return redirect(url_for('web.admin_user_detail', user_id=user_id))
@@ -10680,13 +10967,13 @@ def admin_user_add_role(user_id):
         abort(403)
 
     role_id = request.form.get('role_id')
-    
+
     if not role_id:
         flash('No role selected', 'error')
         return redirect(url_for('web.admin_user_detail', user_id=user_id))
-    
+
     role = Role.query.get_or_404(role_id)
-    
+
     # Check if user already has this role
     if user.roles.filter_by(id=role.id).first():
         flash(f'User already has the "{role.display_name}" role', 'warning')
@@ -10706,7 +10993,7 @@ def admin_user_add_role(user_id):
         
         db.session.commit()
         flash(f'Role "{role.display_name}" added to user "{user.username}"', 'success')
-    
+
     return redirect(url_for('web.admin_user_detail', user_id=user_id))
 
 
@@ -10720,7 +11007,7 @@ def admin_user_remove_role(user_id, role_id):
 
     user = User.query.get_or_404(user_id)
     role = Role.query.get_or_404(role_id)
-    
+
     if user.roles.filter_by(id=role.id).first():
         user.roles.remove(role)
         
@@ -10739,7 +11026,7 @@ def admin_user_remove_role(user_id, role_id):
         flash(f'Role "{role.display_name}" removed from user "{user.username}"', 'success')
     else:
         flash(f'User does not have the "{role.display_name}" role', 'warning')
-    
+
     return redirect(url_for('web.admin_user_detail', user_id=user_id))
 
 
@@ -10750,7 +11037,7 @@ def admin_user_remove_role(user_id, role_id):
 def change_password():
     """User password change page (for temporary passwords)"""
     form = PasswordChangeForm()
-    
+
     if form.validate_on_submit():
         # Verify current password
         if not current_user.check_password(form.current_password.data):
@@ -10781,7 +11068,7 @@ def change_password():
         
         flash('Password changed successfully!', 'success')
         return redirect(url_for('web.dashboard'))
-    
+
     return render_template('change_password.html', form=form)
 
 
@@ -10789,21 +11076,22 @@ def _register_namespace_scoped_routes():
     """Register /n/<slug>/ aliases for routes whose content depends on selected namespace."""
     namespace_routes = [
         ('/dashboard', 'dashboard', dashboard, ['GET']),
+        ('/data-manager', 'data_manager_index', data_manager_index, ['GET', 'POST']),
+        ('/data-manager/groups/<int:group_id>', 'data_manager_group', data_manager_group, ['GET', 'POST']),
         ('/teams', 'teams', teams, ['GET', 'POST']),
         ('/teams/<int:team_id>', 'team_detail', team_detail, ['GET']),
         ('/riders', 'riders', teams, ['GET', 'POST']),
         ('/riders/snapshot', 'rider_snapshot', rider_snapshot, ['GET']),
-        ('/teams/review', 'teams_review', object_review, ['GET']),
+        ('/teams/review', 'teams_review', legacy_object_review, ['GET']),
         ('/teams/change-log', 'teams_change_log', object_change_log, ['GET']),
         ('/riders/change-log', 'riders_change_log', object_change_log, ['GET']),
         ('/races/change-log', 'races_change_log', object_change_log, ['GET']),
-        ('/riders/review', 'riders_review', object_review, ['GET']),
-        ('/races/review', 'races_review', object_review, ['GET']),
+        ('/review', 'review', review, ['GET']),
+        ('/review/riders/<int:rider_id>/offboard', 'offboard_rider', offboard_rider, ['POST']),
+        ('/riders/review', 'riders_review', legacy_object_review, ['GET']),
+        ('/races/review', 'races_review', legacy_object_review, ['GET']),
         ('/races', 'races', stats_editor, ['GET', 'POST']),
         ('/races/cdb/<int:race_id>', 'cdb_race_detail', cdb_race_detail, ['GET']),
-        ('/riders/bulk-editor', 'bulk_editor', stats_editor, ['GET', 'POST']),
-        ('/riders/bulk-editor/new', 'bulk_editor_new', bulk_editor_new, ['GET']),
-        ('/riders/bulk-tasks', 'rider_bulk_tasks', rider_bulk_tasks, ['GET', 'POST']),
         ('/stats-editor/lists/<int:list_id>/rename', 'stats_editor_rename_list', stats_editor_rename_list, ['POST']),
         ('/riders/stat-edit-log', 'stat_edit_log', stats_editor, ['GET', 'POST']),
         ('/riders/<int:rider_id>', 'rider_detail', rider_detail, ['GET']),
@@ -10816,6 +11104,8 @@ def _register_namespace_scoped_routes():
         ('/stats-editor/lists/create', 'stats_editor_create_list', stats_editor_create_list, ['POST']),
         ('/stats-editor/lists/<int:list_id>/add-rider', 'stats_editor_add_list_rider', stats_editor_add_list_rider, ['POST']),
         ('/stats-editor/lists/<int:list_id>/toggle-rider', 'stats_editor_toggle_list_rider', stats_editor_toggle_list_rider, ['POST']),
+        ('/riders/bulk-editor', 'redirect_old_batch_link', redirect_old_batch_link, ['GET']),
+        ('/data-manager/batches/<int:list_id>', 'data_manager_batch', stats_editor_list_detail, ['GET']),
         ('/stats-editor/lists/<int:list_id>', 'stats_editor_list_detail', stats_editor_list_detail, ['GET']),
         ('/stats-editor/lists/<int:list_id>/save-stat-deltas', 'stats_editor_save_list_stat_deltas', stats_editor_save_list_stat_deltas, ['POST']),
         ('/stats-editor/lists/<int:list_id>/submit-for-approval', 'stats_editor_submit_list_for_approval', stats_editor_submit_list_for_approval, ['POST']),

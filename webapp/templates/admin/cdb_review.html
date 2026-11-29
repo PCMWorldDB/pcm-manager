@@ -4,7 +4,7 @@
     <form method="POST" action="{{ url_for('web.admin_namespace_update_cdb', namespace_id=namespace.id) }}" class="flex-shrink-0">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="confirm" value="yes">
-      <button type="submit" class="btn btn-primary" {% if analysis.errors %}disabled{% endif %}>Confirm import</button>
+      <button type="submit" class="btn btn-success" {% if analysis.errors %}disabled{% endif %}>Confirm import</button>
     </form>
   </div>
   <p>Preserved differences will keep the current app value. Missing records will be soft-deleted. Previously deleted records stay deleted.</p>
