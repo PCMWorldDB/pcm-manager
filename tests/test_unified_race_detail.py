@@ -446,24 +446,18 @@ def test_add_pcs_and_link_permissions(client, race_views, monkeypatch):
     assert client.post('/n/race-alpha/races/pcs/add').status_code == 302
 
 
-def test_pcs_race_manual_schema_matches_model(app):
-    from pathlib import Path
+def test_pcs_race_schema_created_at_startup(app):
     from sqlalchemy import inspect
-    schema = 'pcs_races_' + uuid4().hex
+
     with app.app_context():
-        engine = db.engines['main']
-        with engine.begin() as conn:
-            conn.execute(text(f'CREATE SCHEMA {schema}'))
-        isolated = create_engine(engine.url, connect_args={'options': f'-csearch_path={schema}'})
-        try:
-            with isolated.connect() as conn:
-                conn.exec_driver_sql((Path(__file__).resolve().parents[1] / 'migrations/pcs_races_main.sql').read_text())
-            assert {column['name'] for column in inspect(isolated).get_columns('pcs_races')} == set(PcsRace.__table__.columns.keys())
-            assert {row['name'] for row in inspect(isolated).get_check_constraints('pcs_races')} == {'ck_pcs_race_slug', 'ck_pcs_race_year', 'ck_pcs_race_gender'}
-        finally:
-            isolated.dispose()
-            with engine.begin() as conn:
-                conn.execute(text(f'DROP SCHEMA {schema} CASCADE'))
+        schema = inspect(db.engines['main'])
+        assert {column['name'] for column in schema.get_columns('pcs_races')} == set(PcsRace.__table__.columns.keys())
+        assert {row['name'] for row in schema.get_check_constraints('pcs_races')} == {
+            'ck_pcs_race_slug', 'ck_pcs_race_year', 'ck_pcs_race_gender',
+        }
+        assert {row['name']: row['column_names'] for row in schema.get_unique_constraints('pcs_races')} == {
+            'uq_pcs_race_edition': ['race_slug', 'season_year'],
+        }
 
 
 def test_pcs_only_race_links_follow_existing_identity_and_approval_policy(app, client, race_views):
