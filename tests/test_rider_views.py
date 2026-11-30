@@ -19,13 +19,12 @@ from webapp.models import (
     FirstCyclingRaceStage, FirstCyclingRider, Namespace, Role, User,
 )
 from webapp.models.ns.base import NamespaceBase
-from webapp.models.ns.activity_monitor import ActivityMonitorBase
 from webapp.models.main.pcs import PcsRider
 from webapp.web import routes
 
 
 @pytest.fixture
-def rider_views(app, client, monkeypatch):
+def rider_views(app, client, monkeypatch, create_legacy_activity_tables):
     urls, engines, namespaces = [], [], []
     with app.app_context():
         user = User(username=uuid4().hex, is_active=True)
@@ -41,28 +40,23 @@ def rider_views(app, client, monkeypatch):
             engine = create_engine(url)
             engines.append(engine)
             NamespaceBase.metadata.create_all(engine)
-            ActivityMonitorBase.metadata.create_all(engine)
             namespace = Namespace(id=70000 + index, name=slug, slug=slug, database_name=url.database,
                                   database_year=2026, gender='Men')
             namespaces.append(namespace)
             with engine.begin() as conn:
+                create_legacy_activity_tables(conn)
                 conn.execute(text("""INSERT INTO rider (id, first_name, last_name, stat_mo)
                     VALUES (1, :name, 'Rider', :stat), (2, 'Untracked', 'Rider', 60)"""),
                              {'name': slug, 'stat': 80 if index == 0 else 70})
                 conn.execute(text("""INSERT INTO activity_monitor_riders
-                    (id, identity_key, source_worlddb_rider_id, identity_generation, first_name, last_name,
-                     team_name, identity_status, identity_hold, eligible, present_in_cdb, created_at, updated_at)
-                    VALUES (1, 'worlddb:1:g0', 1, 0, :name, 'Rider', '', 'verified', FALSE, TRUE, TRUE, NOW(), NOW())"""),
-                             {'name': slug})
+                    (id, source_worlddb_rider_id, identity_generation, present_in_cdb)
+                    VALUES (1, 1, 0, TRUE)"""))
                 conn.execute(text("""INSERT INTO activity_monitor_source_checks
-                    (id, rider_id, identity_generation, source, source_status, coverage_status, identity_result, checked_at)
-                    VALUES (1, 1, 0, 'firstcycling', 'success', 'complete', 'verified', NOW())"""))
+                    (id, rider_id, identity_generation, source, source_status, checked_at)
+                    VALUES (1, 1, 0, 'firstcycling', 'success', NOW())"""))
                 conn.execute(text("""INSERT INTO activity_monitor_results
-                    (rider_id, identity_generation, identity_verified, source, source_result_key,
-                     result_date, race_name, participation_status, imported_at, season, row_type,
-                     race_category, race_url, stage_name, result_position, gc_position)
-                    VALUES (1, 0, TRUE, 'firstcycling', 'race-1', :day, :race, 'confirmed', NOW(),
-                            2026, 'race', '', '', '', '', '')"""),
+                    (rider_id, identity_generation, identity_verified, source, result_date, race_name, participation_status)
+                    VALUES (1, 0, TRUE, 'firstcycling', :day, :race, 'confirmed')"""),
                              {'day': date.today() - timedelta(days=5 if index == 0 else 200), 'race': slug + ' race'})
         monkeypatch.setattr(routes, '_get_accessible_namespaces', lambda: namespaces)
         with client.session_transaction() as session:
@@ -90,7 +84,7 @@ def test_rider_debug_shows_complete_namespace_row(app, client, rider_views):
         response = client.get(f'/n/{namespace.slug}/riders/1')
         assert response.status_code == 200
         markup = BeautifulSoup(response.data, 'html.parser')
-        button = markup.select_one('#rider-attributes button[aria-label="Debug rider attributes"]')
+        button = markup.select_one('#rider-header button[aria-label="Debug rider attributes"]')
         assert button['data-bs-toggle'] == 'modal'
         assert button['data-bs-target'] == '#rider-debug-modal'
         assert button.select_one('svg[aria-hidden="true"]')
@@ -290,11 +284,12 @@ def test_rider_profile_pending_approval_flag_is_namespace_scoped(client, rider_v
 def test_rider_profile_flags_and_firstcycling_results(app, client, rider_views):
     _, engines = rider_views
     with engines[0].begin() as conn:
+        conn.execute(text("INSERT INTO team (id, team_name) VALUES (1, 'Example Cycling')"))
         conn.execute(text("""
             UPDATE rider SET pcs_identity_status='review', pcs_birth_date='2001-01-01',
                              birth_date=20000101, first_cycling_id=900001,
                              first_name='  Alice ', last_name=' Smith  ', first_last_name='Old Display Name',
-                             pcs_slug='0'
+                             pcs_slug='0', team_id=1
             WHERE id=1
         """))
         conn.execute(text("UPDATE rider SET pcs_identity_status='failed' WHERE id=2"))
@@ -352,6 +347,10 @@ def test_rider_profile_flags_and_firstcycling_results(app, client, rider_views):
             'PCS Identity Status', 'PCS Date of Birth', 'PCS Identity Verified Override', 'Last PCS sync (UTC)',
         ]
         identifiers = alpha.select_one('#rider-identifiers')
+        team_link = identifiers.select_one(':scope > a')
+        assert team_link.get_text(strip=True) == 'Example Cycling'
+        assert team_link['href'] == '/n/view-alpha/teams/1'
+        assert identifiers.select_one(':scope > span').get_text() == 'Id: 1'
         assert not identifiers.select('.attribute-inline-editor')  # Stat editors cannot edit identity attributes.
         assert identifiers.select_one('#rider-pcs-identifier .rider-flag')['aria-label'] == (
             'PCS identity needs review. A birth date is missing or the dates differ.'
@@ -362,7 +361,9 @@ def test_rider_profile_flags_and_firstcycling_results(app, client, rider_views):
         assert identity.select_one('#rider-identity-title #rider-identity-flag')
         assert pcs_dob(alpha) == '2001-01-01'
         assert not alpha.select('#rider-attributes [aria-label="Edit PCS Identity Verified Override"]')
-        assert alpha.select_one('#rider-attributes .object-attribute-label').get_text(strip=True) == 'Team'
+        assert 'Team' not in [
+            label.get_text(strip=True) for label in alpha.select('#rider-attributes .object-attribute-label')
+        ]
         assert not alpha.select('#rider-attributes .rider-flag')
         assert flags(alpha) == [('🟡', 'PCS identity needs review. A birth date is missing or the dates differ.')]
         columns = alpha.select('#rider-details .row > .col-12')
@@ -370,7 +371,7 @@ def test_rider_profile_flags_and_firstcycling_results(app, client, rider_views):
             'rider-attributes-column', 'rider-stats', 'rider-results-summary',
         ]
         assert [label.get_text(strip=True) for label in identifiers.select('.object-attribute-label')] == [
-            'FirstCycling', 'PCS',
+            'FC Id', 'PCS',
         ]
         assert not alpha.find('a', string='Open PCS')
         assert not alpha.find('a', string='Open FirstCycling')
@@ -404,7 +405,7 @@ def test_rider_profile_flags_and_firstcycling_results(app, client, rider_views):
             'Attributes', 'Identity', 'Stats', 'Latest Activity',
         ]
         result_rows = []
-        for row in alpha.select('#rider-results > .card-body > .table-responsive > table > tbody > tr'):
+        for row in alpha.select('#rider-results > div > .table-responsive > table > tbody > tr'):
             cells = row.find_all('td', recursive=False)
             race_name = cells[1].find('summary') or cells[1]
             result_rows.append([cells[0].get_text(strip=True), race_name.get_text(strip=True),
@@ -609,8 +610,8 @@ def test_rider_view_columns_filters_and_namespace_state(app, client, rider_views
     assert page.status_code == 200
     markup = BeautifulSoup(page.data, 'html.parser')
     assert not markup.select('nav[aria-label="Rider views"]')
-    assert '-riders-table-2' in markup.select_one('script[src*="js/rider_table.js"]')['src']
-    assert '-riders-drag-2' in markup.select_one('script[src*="js/rider_drag_selection.js"]')['src']
+    assert '-riders-table-5' in markup.select_one('script[src*="js/rider_table.js"]')['src']
+    assert '-riders-drag-3' in markup.select_one('script[src*="js/rider_drag_selection.js"]')['src']
     assert [option.get_text(strip=True) for option in markup.select('#rider-view option')] == [
         'Stats', 'Activity', 'Attributes', 'Identity',
     ]
@@ -651,10 +652,10 @@ def test_rider_view_columns_filters_and_namespace_state(app, client, rider_views
     assert markup.select_one('#rider-view option[selected]')['value'] == 'attributes'
     assert {field.get('name') for field in markup.select('#riders-filters-form input, #riders-filters-form select')} == filter_names
     assert [heading.get_text(strip=True) for heading in markup.select('.riders-table th')] == [
-        'Select', 'Name', 'Team', 'Country', 'Birth Date', 'Height', 'Weight',
+        'Select', 'Actions', 'Name', 'Team', 'Country', 'Birth Date', 'Height', 'Weight',
     ]
     rows = [[cell.get_text(strip=True) for cell in row.select('td')] for row in markup.select('.riders-table tbody tr')]
-    attributes_by_rider = {row[1]: row[4:] for row in rows}
+    attributes_by_rider = {row[2]: row[5:8] for row in rows}
     assert attributes_by_rider['view-alpha Rider'] == ['2001-03-04', '181.0 cm', '72.5 kg']
     assert 'Untracked Rider' not in attributes_by_rider  # Filters remain active in Attributes.
     assert b'name="activity_status"' in response.data and b'name="stat_min"' in response.data
@@ -688,7 +689,13 @@ def test_identity_review_multiselect_flags_and_pagination(app, client, rider_vie
         response = client.get(path, query_string={'tab': 'identity', **filters})
         assert response.status_code == 200
         markup = BeautifulSoup(response.data, 'html.parser')
-        return markup, {int(row.select('td')[1].get_text()) for row in markup.select('#identity-review-table tbody tr')}
+        table = markup.select_one('#identity-review-table')
+        if table is None:
+            assert markup.find(string='No riders match these identity flags.')
+            return markup, set()
+        columns = [heading.get_text(strip=True) for heading in table.select('thead th')]
+        index = columns.index('Rider ID')
+        return markup, {int(row.select('td')[index].get_text()) for row in table.select('tbody tr')}
 
     markup, ids = page_ids()
     assert ids == {2, 3, 5, 7, 8}
@@ -787,10 +794,10 @@ def test_identity_view_mappings_flags_and_filters(app, client, rider_views):
         assert response.status_code == 200
         markup = BeautifulSoup(response.data, 'html.parser')
         assert [heading.get_text(strip=True) for heading in markup.select('.riders-table th')] == [
-            'Select', 'Name', 'Team', 'Country', 'PCS', 'Identity ID', 'FirstCycling ID', 'DOB', 'Flags',
+            'Select', 'Actions', 'Name', 'Team', 'Country', 'PCS', 'Identity ID', 'FirstCycling ID', 'DOB', 'Flags',
         ]
         row = markup.select_one('.riders-table a[href="/n/view-alpha/riders/1"]').find_parent('tr')
-        assert [cell.get_text(strip=True) for cell in row.select('td')][4:8] == [
+        assert [cell.get_text(strip=True) for cell in row.select('td')][5:9] == [
             'identity-test-rider', str(identity_id), '987654', '2001-03-04',
         ]
         assert row.select_one('[aria-label="PCS identity verified"]')
@@ -975,17 +982,14 @@ def test_activity_view_ignores_unverified_future_and_old_identity_results(app, r
     namespaces, engines = rider_views
     with engines[0].begin() as conn:
         conn.execute(text("""INSERT INTO activity_monitor_results
-            (rider_id, identity_generation, identity_verified, source, source_result_key,
-             result_date, race_name, participation_status, imported_at, season, row_type,
-             race_category, race_url, stage_name, result_position, gc_position)
-            VALUES (1, :generation, :verified, :source, :key, :day, 'Excluded Race',
-                    'confirmed', NOW(), 2026, 'race', '', '', '', '', '')"""), [
+            (rider_id, identity_generation, identity_verified, source, result_date, race_name, participation_status)
+            VALUES (1, :generation, :verified, :source, :day, 'Excluded Race', 'confirmed')"""), [
                         {'generation': generation, 'verified': verified, 'source': source,
-                         'key': str(index), 'day': date.today() + timedelta(days=offset)}
-                        for index, (generation, verified, source, offset) in enumerate([
+                         'day': date.today() + timedelta(days=offset)}
+                        for generation, verified, source, offset in [
                             (0, False, 'firstcycling', -1), (0, True, 'firstcycling', 1),
                             (1, True, 'firstcycling', -1), (0, True, 'pcs', -1),
-                        ])])
+                        ]])
     with app.app_context():
         rows, total, _, _ = routes._load_namespace_roster_riders(namespaces[0], {'view': 'activity'})
         assert total == 2
@@ -995,7 +999,8 @@ def test_activity_view_ignores_unverified_future_and_old_identity_results(app, r
 
 def test_missing_activity_history_keeps_roster_visible(app, rider_views):
     namespaces, engines = rider_views
-    ActivityMonitorBase.metadata.drop_all(engines[0])
+    with engines[0].begin() as conn:
+        conn.execute(text('DROP TABLE activity_monitor_results, activity_monitor_source_checks, activity_monitor_riders'))
     with app.app_context():
         rows, total, _, _ = routes._load_namespace_roster_riders(namespaces[0], {'view': 'activity'})
         assert total == 2 and len(rows) == 2

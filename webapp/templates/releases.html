@@ -1,8 +1,16 @@
 {% extends "base.html" %}
+{% from '_stat_value.html' import stat_value_range, stat_value_styles %}
 
 {% block title %}{% if selected_release %}{{ (selected_release.release_name or 'Release') ~ ' ' ~ (selected_release.version or '') }} - WDB{% else %}Release - WDB{% endif %}{% endblock %}
 
 {% block styles %}
+{{ stat_value_styles() }}
+.release-stat-table {
+    min-width: 1000px;
+}
+.release-stat-table .stat-value {
+    font-weight: 600;
+}
 body > .container {
     max-width: 1760px;
 }
@@ -479,8 +487,49 @@ body.dark-mode .lifecycle-arrow {
 {% endif %}
 <div class="panel-card card">
     <div class="card-body">
-        <h5 class="mb-3">{{ 'Changed CDB Fields' if active_tab == 'stats' else change_type_title }}</h5>
-        {% if change_rows %}
+        <h5 class="mb-3">{{ 'Overall Stat Changes' if active_tab == 'stats' else change_type_title }}</h5>
+        {% if active_tab == 'stats' and rider_stat_rows %}
+        <p class="small text-muted">Each cell shows the final value and its net change from the last recorded release value. If release history has no value for that stat, the comparison starts at the first recorded edit.</p>
+        <div class="table-wrapper">
+            <table class="table table-sm table-hover align-middle mb-0 release-stat-table" id="release-rider-stats">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Team</th>
+                        <th scope="col">Country</th>
+                        {% for stat in stat_fields %}<th scope="col" class="text-center">{{ stat|upper }}</th>{% endfor %}
+                        <th scope="col" class="text-center text-nowrap" title="Sum of the rider’s stat changes">Net Δ</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rider in rider_stat_rows %}
+                    <tr>
+                        <th scope="row">
+                            {% if rider.has_profile %}
+                            <a href="{{ url_for('web.rider_detail', namespace_slug=selected_namespace.slug, rider_id=rider.id) }}">{{ rider.name }}</a>
+                            {% else %}{{ rider.name }}{% endif %}
+                        </th>
+                        <td>{{ rider.team_name or '—' }}</td>
+                        <td>{{ rider.nation_name or '—' }}</td>
+                        {% for stat in stat_fields %}
+                        {% set change = rider.stats.get(stat) %}
+                        {% if change %}
+                        <td class="stat-value text-center text-nowrap {{ stat_value_range(change.after) }}"
+                            title="{{ change.cdb_column }} · {{ change.baseline }} {{ change.before if change.before is not none else '—' }} → {{ change.after if change.after is not none else '—' }}">
+                            {{ change.after if change.after is not none else '—' }}
+                            {% if change.delta is not none %}
+                            <span class="badge bg-light text-dark">{{ '%+d'|format(change.delta) if change.delta else '0' }}</span>
+                            {% endif %}
+                        </td>
+                        {% else %}<td class="text-center text-muted">—</td>{% endif %}
+                        {% endfor %}
+                        <td class="text-center fw-semibold">{{ ('%+d'|format(rider.net_delta) if rider.net_delta else '0') if rider.net_delta is not none else '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% elif active_tab != 'stats' and change_rows %}
         <div class="table-wrapper">
             <table class="table table-sm table-striped align-middle mb-0">
                 <thead>

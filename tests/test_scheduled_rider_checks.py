@@ -474,8 +474,8 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
         assert request(fetch_url, method='POST', data={'method': 'unknown'}).status_code == 400
         markup = BeautifulSoup(request(profile_url).data, 'html.parser')
         actions = markup.select_one('#rider-header #rider-data-actions')
-        assert actions.select_one('summary').get_text(strip=True) == 'Actions >'
-        assert [button.get_text(strip=True) for button in actions.select('details button')] == [
+        assert actions.select_one('button[data-bs-toggle="dropdown"]').get_text(strip=True) == 'Actions >'
+        assert [button.get_text(strip=True) for button in actions.select('.dropdown-menu button')] == [
             'Add to Data Manager Group', 'Fetch > All', 'Fetch > FirstCycling', 'Fetch > PCS',
         ]
         assert actions.select_one('[data-bs-target="#rider-debug-modal"]')
@@ -483,11 +483,13 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
         assert not markup.select('#rider-identity form[action$="/check-identity"]')
         list_url = f'/n/{second.slug}/riders'
         roster = BeautifulSoup(request(list_url).data, 'html.parser')
-        assert roster.select_one('table.rider-search-table th:last-child').get_text(strip=True) == 'Actions'
+        assert roster.select_one('table.rider-search-table th:nth-child(2)').get_text(strip=True) == 'Actions'
         assert roster.select_one('#rider-table-title') is None
         toolbar = roster.select_one('#rider-table-toolbar')
         selection = toolbar.find_next_sibling('form', id='rider-selection-form')
-        result_count = selection.select_one('.ms-auto.text-end #rider-result-count')
+        result_count = selection.select_one('#rider-result-count')
+        assert result_count.parent.select_one('#per_page')['form'] == 'riders-filters-form'
+        assert not toolbar.select_one('#per_page')
         assert result_count.parent.parent.select_one('#rider-selection-count')
         assert result_count.parent.parent.select_one('#clear-rider-selection')
         assert toolbar.select_one('#rider-view-switcher #rider-view')
@@ -495,6 +497,8 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
         assert toolbar.select_one('#rider-snapshot-updated')
         assert toolbar.select_one('#refresh-riders')
         row = roster.select_one(f'.rider-row-actions:has(button[formaction="{fetch_url}"])')
+        assert 'rider-selection-cell' in row.find_previous_sibling('td')['class']
+        assert row.select_one('button[data-bs-toggle="dropdown"]').get_text(strip=True) == '>'
         add = row.select_one('button[name="rider_ids"]')
         picker_form = roster.select_one(f'form[id="{add["form"]}"]')
         picker = request(picker_form['action'], method='POST',

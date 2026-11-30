@@ -48,12 +48,14 @@ function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit 
         ${rowActions ? `<form id="rider-action-group-form" method="post"></form>
         <form id="rider-action-fetch-form" method="post"></form>
         <template id="rider-row-actions-template">
-            <details><summary>Actions &gt;</summary>
-                <button form="rider-action-group-form" name="rider_ids" value="0">Add to Data Manager Group</button>
-                <button form="rider-action-fetch-form" name="method" value="rider_data">Fetch &gt; All</button>
-                <button form="rider-action-fetch-form" name="method" value="firstcycling_only">Fetch &gt; FirstCycling</button>
-                <button form="rider-action-fetch-form" name="method" value="pcs.get_rider_profile">Fetch &gt; PCS</button>
-            </details>
+            <div class="dropdown"><button type="button" data-bs-toggle="dropdown" aria-expanded="false">&gt;</button>
+                <ul class="dropdown-menu">
+                    <li><button class="dropdown-item" form="rider-action-group-form" name="rider_ids" value="0">Add to Data Manager Group</button></li>
+                    <li><button class="dropdown-item" form="rider-action-fetch-form" name="method" value="rider_data">Fetch &gt; All</button></li>
+                    <li><button class="dropdown-item" form="rider-action-fetch-form" name="method" value="firstcycling_only">Fetch &gt; FirstCycling</button></li>
+                    <li><button class="dropdown-item" form="rider-action-fetch-form" name="method" value="pcs.get_rider_profile">Fetch &gt; PCS</button></li>
+                </ul>
+            </div>
         </template>` : ''}
         <nav id="rider-pagination"></nav><p id="riders-empty" hidden></p>
         <script type="application/json" id="rider-snapshot">${json(snapshot)}</script>
@@ -111,13 +113,16 @@ test('roster row actions target the same rider after switching views', (t) => {
         rider(2, {fetch_url: fetchUrl, fetch_methods: {'pcs.get_rider_profile': 'PCS'}}),
     ]});
     assert.equal(find('#rider-table-title'), null);
-    assert.equal(find('thead th:last-child').textContent, 'Actions');
+    assert.equal(find('thead th:nth-child(2)').textContent, 'Actions');
+    assert.ok(find('col.col-select + col.col-rider-actions'));
     assert.equal(find('tbody tr:first-child .rider-row-actions').childElementCount, 0);
     change('#rider-view', 'attributes');
-    const menu = find('tbody tr:last-child .rider-row-actions details');
-    assert.equal(menu.open, false);
-    assert.equal(menu.querySelector('summary').getAttribute('aria-label'), 'Actions for Rider 2');
-    const [group, fetch] = menu.querySelectorAll('button');
+    const menu = find('tbody tr:last-child .rider-selection-cell + .rider-row-actions .dropdown');
+    const toggle = menu.querySelector('[data-bs-toggle="dropdown"]');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(toggle.getAttribute('aria-label'), 'Actions for Rider 2');
+    assert.equal(toggle.textContent, '>');
+    const [group, fetch] = menu.querySelectorAll('.dropdown-item');
     assert.equal(group.value, '2');
     assert.equal(group.form.id, 'rider-action-group-form');
     assert.equal(fetch.value, 'pcs.get_rider_profile');

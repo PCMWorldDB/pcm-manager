@@ -14,20 +14,22 @@
 {% endif %}
 {% endmacro %}
 
-{% macro rider_actions(rider_id, rider_name, can_add, methods, fetch_url=none) %}
+{% macro rider_actions(rider_id, rider_name, can_add, methods, fetch_url=none, compact=false) %}
 {% if can_add or methods %}
-<details>
-    <summary class="btn btn-outline-secondary btn-sm text-nowrap" aria-label="Actions for {{ rider_name }}">Actions &gt;</summary>
-    <div class="d-grid gap-1 mt-1">
+<div class="dropdown">
+    <button class="btn btn-outline-secondary btn-sm text-nowrap" type="button" data-bs-toggle="dropdown"
+            aria-expanded="false" aria-label="Actions for {{ rider_name or ('Rider #' ~ rider_id) }}"
+            {% if compact %}data-bs-popper-config='{"strategy":"fixed"}'{% endif %}>{% if not compact %}Actions {% endif %}&gt;</button>
+    <ul class="dropdown-menu{% if not compact %} dropdown-menu-end{% endif %}">
         {% if can_add %}
-        <button class="btn btn-outline-secondary btn-sm text-start" type="submit" form="rider-action-group-form"
-                name="rider_ids" value="{{ rider_id }}">Add to Data Manager Group</button>
+        <li><button class="dropdown-item" type="submit" form="rider-action-group-form"
+                    name="rider_ids" value="{{ rider_id }}">Add to Data Manager Group</button></li>
         {% endif %}
         {% for method, label in methods.items() %}
-        <button class="btn btn-outline-secondary btn-sm text-start" type="submit" form="rider-action-fetch-form"
-                name="method" value="{{ method }}"{% if fetch_url %} formaction="{{ fetch_url }}"{% endif %}>Fetch &gt; {{ label }}</button>
+        <li><button class="dropdown-item" type="submit" form="rider-action-fetch-form"
+                    name="method" value="{{ method }}"{% if fetch_url %} formaction="{{ fetch_url }}"{% endif %}>Fetch &gt; {{ label }}</button></li>
         {% endfor %}
-    </div>
-</details>
+    </ul>
+</div>
 {% endif %}
 {% endmacro %}

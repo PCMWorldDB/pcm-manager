@@ -100,6 +100,58 @@ def assign_changes(conn, release_id, changes, actor_id):
         conn.execute(insert(CDBChangeEvent.__table__), events)
 
 
+def load_stat_deltas(conn, release_id, changes):
+    """Compare final exported values to the last recorded release or first edit."""
+    by_rider = defaultdict(dict)
+    for row in changes:
+        if row['change_type'] != 'rider_stats':
+            continue
+        stat = row['attribute_name'].removeprefix('stat_')
+        entry = by_rider[row['entity_id']].setdefault(
+            stat, {'before': row['before_value'], 'baseline': 'First recorded edit',
+                   'cdb_column': row['cdb_column']},
+        )
+        # load_changes orders edits in the same sequence used by mapped_updates.
+        entry['after'] = row['after_value']
+    if not by_rider:
+        return {}
+
+    previous = conn.execute(text("""
+        WITH history AS (
+            SELECT rider_id, regexp_replace(lower(trim(stat_name)), '^stat_', '') AS stat,
+                   final_value::text AS final_value, release_id, TRUE AS legacy, NULL AS applied_at, id
+            FROM stat_changes
+            WHERE rider_id = ANY(:rider_ids) AND is_approved IS TRUE AND release_id < :release_id
+            UNION ALL
+            SELECT c.entity_id, substr(c.attribute_name, 6), c.after_value, e.release_id, FALSE, c.applied_at, c.id
+            FROM cdb_changes c
+            JOIN cdb_change_events e ON e.change_id = c.id AND e.event_type = 'released'
+            WHERE c.entity_type = 'rider' AND c.entity_id = ANY(:rider_ids)
+              AND left(c.attribute_name, 5) = 'stat_' AND c.status = 'approved'
+              AND e.release_id < :release_id
+        )
+        SELECT DISTINCT ON (h.rider_id, h.stat) h.rider_id, h.stat, h.final_value, r.version
+        FROM history h
+        JOIN releases r ON r.id = h.release_id
+        WHERE r.status <> 'draft' OR EXISTS (
+            SELECT 1 FROM release_files f WHERE f.release_id = r.id AND f.file_type IN ('cdb', 'cdb_sqlite')
+        )
+        ORDER BY h.rider_id, h.stat, h.release_id DESC, h.legacy DESC, h.applied_at DESC, h.id DESC
+    """), {'rider_ids': list(by_rider), 'release_id': release_id}).mappings()
+    for row in previous:
+        entry = by_rider[row['rider_id']].get(row['stat'])
+        if entry is not None:
+            entry['before'] = row['final_value']
+            entry['baseline'] = f"Release {row['version']}"
+
+    for stats in by_rider.values():
+        for entry in stats.values():
+            before, after = entry['before'], entry['after']
+            entry['after'] = int(after) if after is not None else None
+            entry['delta'] = int(after) - int(before) if before is not None and after is not None else None
+    return by_rider
+
+
 def released_pcs_rider_ids(conn):
     """Keep automatically derived slugs from overwriting reviewed identity edits."""
     return set(conn.execute(

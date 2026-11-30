@@ -166,10 +166,17 @@ body.dark-mode #rider-debug-modal .nav-tabs {
                 {% if rider.has_pending_approval %}<span class="rider-flag" id="rider-pending-approval-flag" role="img" aria-label="Pending approval. This rider has stat or attribute changes awaiting approval." tabindex="0">⏳</span>{% endif %}
             </h1>
             <div class="text-muted mb-0 d-flex flex-wrap gap-2 column-gap-4" id="rider-identifiers">
-                <span>Rider Id: <strong>{{ rider.cyclist_id }}</strong></span>
+                {% if team %}
+                <a href="{{ url_for('web.team_detail', namespace_slug=selected_namespace.slug, team_id=rider.team_id) }}">
+                    {{ team.team_name or rider.team_name or ('Team #' ~ rider.team_id) }}
+                </a>
+                {% elif rider.team_name %}
+                <span>{{ rider.team_name }}</span>
+                {% endif %}
+                <span>Id: <strong>{{ rider.cyclist_id }}</strong></span>
                 <div class="d-flex align-items-baseline gap-2" id="rider-firstcycling-identifier">
                     {% if not rider.first_cycling_id %}<span class="rider-flag" role="img" aria-label="Missing FirstCycling ID" tabindex="0">🔴</span>{% endif %}
-                    {{ attribute_field('first_cycling_id', 'FirstCycling', firstcycling_display) }}
+                    {{ attribute_field('first_cycling_id', 'FC Id', firstcycling_display) }}
                 </div>
                 <div class="d-flex align-items-baseline gap-2" id="rider-pcs-identifier">
                     <span class="rider-flag" role="img" aria-label="{{ pcs_flag[1] }}" tabindex="0">{{ pcs_flag[0] }}</span>
@@ -212,22 +219,6 @@ body.dark-mode #rider-debug-modal .nav-tabs {
                     <h3 class="h5 mb-3 rider-section-title" id="rider-attributes-title">Attributes</h3>
                     <div class="object-attributes">
                         <div>
-                            <div class="object-attribute">
-                                <div class="object-attribute-label">Team</div>
-                                <div class="object-attribute-value">
-                                    {% if rider.team_id %}
-                                        {% if team %}
-                                            <a href="{{ url_for('web.team_detail', team_id=rider.team_id) }}">
-                                                {{ team.team_name or rider.team_name or ('Team #' ~ rider.team_id) }}
-                                            </a>
-                                        {% else %}
-                                            {{ rider.team_name or ('Team #' ~ rider.team_id) }}
-                                        {% endif %}
-                                    {% else %}
-                                        {{ rider.team_name or '-' }}
-                                    {% endif %}
-                                </div>
-                            </div>
                             <div class="object-attribute">
                                 <div class="object-attribute-label">Nation</div>
                                 <div class="object-attribute-value">

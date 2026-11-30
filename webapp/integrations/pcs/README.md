@@ -165,9 +165,11 @@ summary = store_race(params, payload, namespace_id=namespace.id)
 `params` contains `race_slug`, `season_year`, `race_url`, and `gender` (use
 `parse_race_url(source_url, year)` plus gender). The queue supplies its task
 group's namespace ID and commits the race and result writes atomically.
-No namespace CDB records are changed and no new schema changes are required.
-The existing `pcs_races` table must be provisioned as described in
-[pcs_races_main.md](../../../migrations/pcs_races_main.md).
+No namespace CDB records are changed. New installations create `pcs_races` during
+main database initialization. If an existing deployment lacks the table, back up
+the main database and review [pcs_races_main.sql](../../../migrations/pcs_races_main.sql)
+before applying it manually to **main only** with
+`psql -v ON_ERROR_STOP=1 -d <main-database> -f migrations/pcs_races_main.sql`.
 
 Race-page results upsert `PcsRaceResult` within the supplied namespace, using the
 canonical edition/result URL in its existing `race_name` field as the exact

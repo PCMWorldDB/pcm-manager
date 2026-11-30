@@ -24,12 +24,26 @@
 {% set result_count %}
 <span class="text-muted" id="rider-result-count" role="status">Showing <span id="rider-result-start">{{ rider_pagination.start }}</span>–<span id="rider-result-end">{{ rider_pagination.end }}</span> of <span id="rider-result-total">{{ rider_pagination.total }}</span></span>
 {% endset %}
+{% set page_size_control %}
+<label for="per_page" class="small text-muted">Rows</label>
+<select id="per_page" name="per_page"{% if not data_manager_rider_table %} form="riders-filters-form"{% endif %} class="form-select form-select-sm" aria-label="Maximum Rows">
+    {% for option in per_page_options %}
+    <option value="{{ option }}" {% if rider_pagination.per_page == option %}selected{% endif %}>{{ option }}</option>
+    {% endfor %}
+</select>
+{% endset %}
+{% set result_controls %}
+<div class="d-flex align-items-center justify-content-end gap-3 flex-wrap ms-auto">
+    {{ result_count }}
+    <div class="d-flex align-items-center gap-2">{{ page_size_control }}</div>
+</div>
+{% endset %}
 <div class="panel-card card">
     <div class="card-body">
         {% if show_row_actions %}
         {{ rider_action_forms(selected_namespace.slug, can_select_riders, rider_fetch_methods, 'riders') }}
         <template id="rider-row-actions-template">
-            {{ rider_actions(0, '', can_select_riders, rider_fetch_methods) }}
+            {{ rider_actions(0, '', can_select_riders, rider_fetch_methods, compact=true) }}
         </template>
         {% endif %}
         <div class="d-flex justify-content-between align-items-center gap-3 flex-wrap mb-3" id="rider-table-toolbar">
@@ -39,13 +53,7 @@
             {{ view_switcher }}
             {% endif %}
             <div class="d-flex align-items-center gap-2 flex-wrap ms-auto">
-                {% if data_manager_rider_table %}{{ result_count }}{% endif %}
-                <label for="per_page" class="small text-muted">Rows per page</label>
-                <select id="per_page" name="per_page"{% if not data_manager_rider_table %} form="riders-filters-form"{% endif %} class="form-select form-select-sm" aria-label="Maximum rows per page">
-                    {% for option in per_page_options %}
-                    <option value="{{ option }}" {% if rider_pagination.per_page == option %}selected{% endif %}>{{ option }}</option>
-                    {% endfor %}
-                </select>
+                {% if data_manager_rider_table %}{{ result_count }}{{ page_size_control }}{% endif %}
                 {% if can_select_riders and (not data_manager_rider_table or batch_types or methods) %}
                 <div class="dropdown">
                     <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions &gt;</button>
@@ -64,7 +72,7 @@
             <div class="ms-auto">{{ refresh_controls }}</div>
         </div>
         {% elif not can_select_riders %}
-        <div class="mb-3 text-end">{{ result_count }}</div>
+        <div class="mb-3">{{ result_controls }}</div>
         {% endif %}
 
         {% if can_select_riders %}
@@ -81,7 +89,7 @@
                 <button class="btn btn-danger btn-sm ms-auto" type="submit" form="rider-selection-form" name="action" value="remove" disabled>Remove selected</button>
                 {% endif %}
                 {% if not data_manager_rider_table %}
-                <div class="ms-auto text-end">{{ result_count }}</div>
+                {{ result_controls }}
                 {% endif %}
             </div>
         {% endif %}
@@ -90,6 +98,7 @@
             <table class="table table-sm table-hover align-middle mb-0 riders-table{% if not data_manager_rider_table %} rider-search-table{% endif %}{% if rider_filters.view == 'attributes' %} riders-table-attributes{% endif %}">
                 <colgroup>
                     {% if can_select_riders %}<col class="col-select">{% endif %}
+                    {% if show_row_actions %}<col class="col-rider-actions">{% endif %}
                     <col class="col-rider">
                     <col class="col-team">
                     <col class="col-country">
@@ -100,7 +109,6 @@
                     {% else %}
                     <col><col><col><col><col>
                     {% endif %}
-                    {% if show_row_actions %}<col class="col-rider-actions">{% endif %}
                 </colgroup>
                 <thead>
                     <tr>
@@ -110,6 +118,7 @@
                             {% else %}<span class="visually-hidden">Select</span>{% endif %}
                         </th>
                         {% endif %}
+                        {% if show_row_actions %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}
                         <th>Name</th>
                         <th>Team</th>
                         <th>Country</th>
@@ -122,7 +131,6 @@
                         {% else %}
                         <th>Birth Date</th><th>Height</th><th>Weight</th>
                         {% endif %}
-                        {% if show_row_actions %}<th scope="col">Actions</th>{% endif %}
                     </tr>
                 </thead>
                 <tbody>
@@ -133,6 +141,16 @@
                             <input class="form-check-input rider-select" type="checkbox" value="{{ rider.rider_id }}"
                                    aria-label="Select {{ rider.name or ('Rider #' ~ rider.rider_id) }}"
                                    {% if (rider.is_deleted and not data_manager_rider_table) or rider.rider_id <= 0 %}disabled{% endif %}>
+                        </td>
+                        {% endif %}
+                        {% if show_row_actions %}
+                        <td class="rider-row-actions">
+                            {% if rider.rider_id > 0 and not rider.is_deleted %}
+                            {{ rider_actions(rider.rider_id, rider.name, can_select_riders,
+                                             rider_available_fetch_methods(rider, rider_fetch_methods),
+                                             url_for('web.fetch_rider_data', namespace_slug=selected_namespace.slug, rider_id=rider.rider_id),
+                                             compact=true) }}
+                            {% endif %}
                         </td>
                         {% endif %}
                         <td class="text-truncate-cell{% if rider.has_pending_attribute_changes %} has-pending-attributes{% endif %}">
@@ -183,15 +201,6 @@
                         <td>{{ rider.birth_date_display or '-' }}</td>
                         <td>{{ (rider.size_cm ~ ' cm') if rider.size_cm is not none else '-' }}</td>
                         <td>{{ (rider.weight_kg ~ ' kg') if rider.weight_kg is not none else '-' }}</td>
-                        {% endif %}
-                        {% if show_row_actions %}
-                        <td class="align-top rider-row-actions">
-                            {% if rider.rider_id > 0 and not rider.is_deleted %}
-                            {{ rider_actions(rider.rider_id, rider.name, can_select_riders,
-                                             rider_available_fetch_methods(rider, rider_fetch_methods),
-                                             url_for('web.fetch_rider_data', namespace_slug=selected_namespace.slug, rider_id=rider.rider_id)) }}
-                            {% endif %}
-                        </td>
                         {% endif %}
                     </tr>
                     {% endfor %}
@@ -246,6 +255,6 @@
         <script id="rider-snapshot" type="application/json">{{ rider_snapshot|tojson }}</script>
         {% set snapshot_url = url_for('web.data_manager_group', group_id=group.id, snapshot=1) if data_manager_rider_table else url_for('web.rider_snapshot', namespace_slug=selected_namespace.slug) %}
         <script id="rider-table-config" type="application/json">{{ {'state': rider_filters, 'stats': stat_fields, 'identityLabels': identity_filter_options, 'namespaceId': selected_namespace.id, 'storageKey': 'riders-table:' ~ rider_scope, 'snapshotUrl': snapshot_url, 'groupTable': data_manager_rider_table|default(false)}|tojson }}</script>
-        <script defer src="{{ url_for('static', filename='js/rider_table.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-riders-table-4') }}"></script>
+        <script defer src="{{ url_for('static', filename='js/rider_table.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-riders-table-5') }}"></script>
     </div>
 </div>

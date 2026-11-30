@@ -2,6 +2,7 @@
 import os
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 
@@ -51,3 +52,25 @@ def app(tmp_path_factory):
 @pytest.fixture
 def client(app):
     return app.test_client()
+
+
+@pytest.fixture
+def create_legacy_activity_tables():
+    """Represent legacy namespace tables still read by the current app."""
+    def create(conn):
+        conn.execute(text("""
+            CREATE TABLE activity_monitor_riders (
+                id integer PRIMARY KEY, identity_generation integer, source_worlddb_rider_id bigint,
+                present_in_cdb boolean, pcs_rider_path varchar(500)
+            );
+            CREATE TABLE activity_monitor_source_checks (
+                id integer PRIMARY KEY, rider_id integer, identity_generation integer, source text,
+                source_status text, request_path text, source_record_key text, checked_at timestamp
+            );
+            CREATE TABLE activity_monitor_results (
+                id serial PRIMARY KEY, rider_id integer, identity_generation integer, result_date date,
+                race_name text, identity_verified boolean, participation_status text, result_position text,
+                source text, source_check_id integer
+            );
+        """))
+    return create

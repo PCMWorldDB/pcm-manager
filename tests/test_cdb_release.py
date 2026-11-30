@@ -98,6 +98,7 @@ def test_release_generates_packed_cdb_and_preserves_source(app, monkeypatch, cdb
 def test_release_includes_all_approved_mapped_changes(app, client, monkeypatch, cdb):
     path, table, fields = cdb
     stat_column = fields["stat_mo"]
+    tt_column = fields["stat_tt"]
     birth_column = fields["birth_date"]
     slug_column = fields["pcs_slug"]
     team_mapping = get_field_mapping("PCM2026", "team")
@@ -106,6 +107,7 @@ def test_release_includes_all_approved_mapped_changes(app, client, monkeypatch, 
     team_name_column = team_mapping["fields"]["team_name"]
     with sqlite3.connect(path) as conn:
         conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{birth_column}" INTEGER')
+        conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{tt_column}" INTEGER DEFAULT 73')
         conn.execute(f'ALTER TABLE "{table}" ADD COLUMN "{slug_column}" TEXT')
         conn.execute(f'CREATE TABLE "{team_table}" ("{team_id_column}" INTEGER, "{team_name_column}" TEXT)')
         conn.execute(f'INSERT INTO "{team_table}" VALUES (1, ?)', ("Old team",))
@@ -212,14 +214,32 @@ def test_release_includes_all_approved_mapped_changes(app, client, monkeypatch, 
             assert conn.execute(text('SELECT COUNT(*) FROM stat_changes WHERE release_id IS NOT NULL')).scalar_one() == 0
             assert conn.execute(text('SELECT COUNT(*) FROM cdb_change_events')).scalar_one() == 0
 
+        with engine.begin() as conn:
+            conn.execute(text("""
+                INSERT INTO stat_changes
+                    (rider_id,stat_name,original_value,final_value,delta_value,is_approved,is_confilict_override)
+                VALUES (1,'stat_mo',77,82,5,TRUE,TRUE),
+                       (1,'mo',82,85,3,TRUE,FALSE),
+                       (1,'tt',73,71,-2,TRUE,FALSE)
+            """))
         assert client.post('/releases?tab=create', data={'release_name': 'Next release'}).status_code == 302
         assert 'gene_i_birthdate' not in client.get('/releases?release_id=2&tab=attributes').get_data(as_text=True)
+        stats_url = '/releases?release_id=2&tab=stats'
+        page = client.get(stats_url).get_data(as_text=True)
+        table_html = page.split('id="release-rider-stats"', 1)[1].split('</table>', 1)[0]
+        assert table_html.count('<th scope="row">') == 1
+        assert 'FLA</th>' in table_html and 'TT</th>' in table_html
+        assert 'charac_i_mountain · Release v1 80 → 85' in table_html
+        assert 'charac_i_timetrial · First recorded edit 73 → 71' in table_html
+        assert '>+5</span>' in table_html and '>-2</span>' in table_html
+        assert 'fw-semibold">+3</td>' in table_html
         assert client.post('/releases?release_id=2&tab=overview', data={'status_target': 'review'}).status_code == 302
+        assert 'Release v1 80 → 85' in client.get(stats_url).get_data(as_text=True)
         with engine.connect() as conn:
             next_cdb = conn.execute(text("SELECT relative_path FROM release_files WHERE release_id = 2 AND file_type = 'cdb'")).scalar_one()
         with sqlite3.connect(artifact_root / next_cdb) as conn:
             assert conn.execute(f'SELECT "{stat_column}", "{birth_column}", "{slug_column}" FROM "{table}" '
-                                f'WHERE "{fields["id"]}" = 1').fetchone() == (80, 20000102, 'new-slug')
+                                f'WHERE "{fields["id"]}" = 1').fetchone() == (85, 20000102, 'new-slug')
         assert path.read_bytes() == baseline
     finally:
         for engine in engines.values():

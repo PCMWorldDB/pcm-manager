@@ -2686,6 +2686,39 @@ def _load_namespace_stats_release_summary(namespace, release_id=None, release_st
     }
 
 
+def _load_release_rider_stats(conn, release_id, changes):
+    deltas = release_changes.load_stat_deltas(conn, release_id, changes)
+    if not deltas:
+        return []
+
+    riders = {
+        row['id']: row for row in conn.execute(text("""
+            SELECT c.id, c.first_name, c.last_name, c.first_last_name, c.is_deleted, t.team_name,
+                   COALESCE(NULLIF(BTRIM(country.flag_name), ''), NULLIF(BTRIM(country.constant), ''),
+                            country.id::text) AS nation_name
+            FROM rider c
+            LEFT JOIN team t ON t.id = c.team_id
+            LEFT JOIN region ON region.id = c.region_id
+            LEFT JOIN country ON country.id = region.country_id
+            WHERE c.id = ANY(:rider_ids)
+        """), {'rider_ids': list(deltas)}).mappings()
+    }
+    rows = []
+    for rider_id, stats in deltas.items():
+        rider = riders.get(rider_id, {})
+        values = [entry['delta'] for entry in stats.values()]
+        rows.append({
+            'id': rider_id,
+            'name': _cdb_rider_display_name(rider) or f'Rider #{rider_id}',
+            'team_name': rider.get('team_name'),
+            'nation_name': rider.get('nation_name'),
+            'has_profile': bool(rider) and not rider['is_deleted'],
+            'stats': stats,
+            'net_delta': None if None in values else sum(values),
+        })
+    return sorted(rows, key=lambda row: (row['name'].casefold(), row['id']))
+
+
 def _namespace_release_from_row(row):
     if row is None:
         return None
@@ -3666,7 +3699,7 @@ def _build_release_overview_html_for_release(
       {''.join(item_rows) or '<tr><td colspan="7">No included items assigned.</td></tr>'}
     </tbody>
   </table>
-  <h2>Changed CDB Fields</h2>
+  <h2>Overall Stat Changes</h2>
   <table>
     <thead>
       <tr><th>Change Type</th><th>Object ID</th><th>Field</th><th>CDB Table</th><th>CDB Column</th><th>Before</th><th>After</th></tr>
@@ -8081,6 +8114,7 @@ def releases():
         'total_edits': 0,
     }
     stats_included_items = []
+    rider_stat_rows = []
     change_rows = []
     change_type_labels = ''
     has_other_changes = False
@@ -8093,6 +8127,8 @@ def releases():
                     conn, selected_namespace.pcm_version or 'PCM2025', selected_release.id,
                     draft=_is_draft_release_status(selected_release.status),
                 )
+                if active_tab == 'stats':
+                    rider_stat_rows = _load_release_rider_stats(conn, selected_release.id, all_changes)
         finally:
             engine.dispose()
         change_type_labels = release_changes.type_labels(row['change_type'] for row in all_changes)
@@ -8143,6 +8179,8 @@ def releases():
         next_release_version=next_release_version,
         stats_release_summary=stats_release_summary,
         stats_included_items=stats_included_items,
+        rider_stat_rows=rider_stat_rows,
+        stat_fields=STAT_DELTA_FIELDS,
         change_rows=change_rows,
         change_type_labels=change_type_labels,
         has_other_changes=has_other_changes,

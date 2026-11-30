@@ -100,8 +100,9 @@ def test_team_detail_shows_firstcycling_match_for_namespace_abbreviation(app, cl
         identifiers = page.select_one('h2 + #team-identifiers')
         assert identifiers.find_previous_sibling('h2').get_text(strip=True) == 'attribute-alpha'
         abbreviation = identifiers.select_one('#team-cdb-id + #team-abbreviation')
-        assert abbreviation.find_previous_sibling().get_text(' ', strip=True) == 'Team Id: 1'
-        assert abbreviation.get_text(strip=True) == code
+        assert abbreviation.find_previous_sibling().get_text(' ', strip=True) == 'Id: 1'
+        assert abbreviation.get_text(' ', strip=True) == f'Code: {code}'
+        assert not page.find('a', string='Back to Teams')
         assert not page.find(string='Team detail and rider roster.')
         attribute_labels = {label.get_text(strip=True) for label in page.select('.object-attribute-label')}
         assert not attribute_labels.intersection({'Abbreviation', 'CDB Team ID'})
@@ -113,7 +114,7 @@ def test_team_detail_shows_firstcycling_match_for_namespace_abbreviation(app, cl
         response = client.get('/n/attribute-beta/teams/1')
         assert response.status_code == 200
         page = BeautifulSoup(response.data, 'html.parser')
-        assert page.select_one('#team-abbreviation').get_text(strip=True) == code.lower()
+        assert page.select_one('#team-abbreviation').get_text(' ', strip=True) == f'Code: {code.lower()}'
         assert page.select_one('#firstcycling-team') is None
     finally:
         with app.app_context():

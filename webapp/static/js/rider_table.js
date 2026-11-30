@@ -163,9 +163,9 @@
                 if (rider.fetch_url && Object.hasOwn(methods, button.value)) button.setAttribute('formaction', rider.fetch_url);
                 else button.remove();
             }
-            if (!menu.querySelector('button')) return;
-            menu.querySelector('summary').setAttribute('aria-label', `Actions for ${riderLabel(rider)}`);
-            table.tBodies[0].rows[index].lastElementChild.append(menu);
+            if (!menu.querySelector('.dropdown-item')) return;
+            menu.querySelector('[data-bs-toggle="dropdown"]').setAttribute('aria-label', `Actions for ${riderLabel(rider)}`);
+            table.tBodies[0].rows[index].querySelector('.rider-row-actions').append(menu);
         });
     }
     function render() {
@@ -179,22 +179,29 @@
         riders = riders.slice(start, start + Number(state.per_page));
         table.classList.toggle('riders-table-attributes', state.view === 'attributes');
         table.querySelector('colgroup').innerHTML = (selectionForm ? '<col class="col-select">' : '')
-            + fields.map((field) => `<col class="${field[3]?.split(' ')[0] || ''}">`).join('')
-            + (rowActionsTemplate ? '<col class="col-rider-actions">' : '');
+            + (rowActionsTemplate ? '<col class="col-rider-actions">' : '')
+            + fields.map((field) => `<col class="${field[3]?.split(' ')[0] || ''}">`).join('');
         const selectionHeader = config.groupTable
             ? `<input class="form-check-input" type="checkbox" id="group-select-all-riders" aria-label="Select riders in this group (up to ${limit})">`
             : '<span class="visually-hidden">Select</span>';
         table.tHead.innerHTML = `<tr>${selectionForm ? `<th scope="col">${selectionHeader}</th>` : ''}`
+            + (rowActionsTemplate ? '<th scope="col"><span class="visually-hidden">Actions</span></th>' : '')
             + fields.map(([key, label, _, cls]) => `<th scope="col" class="${cls?.includes('col-stat') ? 'col-stat' : ''}" aria-sort="${state.sortKey === key ? (state.sortDirection === 1 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="btn btn-link p-0 text-reset fw-semibold text-decoration-none" data-sort="${key}">${escape(label)}</button></th>`).join('')
-            + (rowActionsTemplate ? '<th scope="col">Actions</th>' : '') + '</tr>';
+            + '</tr>';
         table.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((node) => globalThis.bootstrap?.Tooltip.getInstance(node)?.dispose());
+        table.querySelectorAll('.rider-row-actions [data-bs-toggle="dropdown"]').forEach((node) => {
+            const dropdown = globalThis.bootstrap?.Dropdown?.getInstance(node);
+            dropdown?.hide();
+            dropdown?.dispose();
+        });
         table.tBodies[0].innerHTML = riders.map((rider) => `<tr>${selectionForm ? `<td class="rider-selection-cell"><input class="form-check-input rider-select" type="checkbox" value="${rider.rider_id}" aria-label="Select ${escape(riderLabel(rider))}"${selectable(rider) ? '' : ' disabled'}></td>` : ''}`
+            + (rowActionsTemplate ? '<td class="rider-row-actions"></td>' : '')
             + fields.map(([key, _, display, cls]) => {
                 const value = rider[key];
                 let range = '';
                 if (key.startsWith('stat_') && value != null) range = ` range-${value <= 65 ? 'low' : value <= 69 ? 'decent' : value <= 73 ? 'good' : value <= 77 ? 'very-good' : value <= 81 ? 'excellent' : 'elite'}`;
                 return `<td class="${cls || ''}${range}${key === 'name' && rider.has_pending_attribute_changes ? ' has-pending-attributes' : ''}">${display ? display(rider) : text(value)}</td>`;
-            }).join('') + (rowActionsTemplate ? '<td class="align-top rider-row-actions"></td>' : '') + '</tr>').join('');
+            }).join('') + '</tr>').join('');
         renderRowActions(riders);
         const title = document.getElementById('rider-table-title');
         if (title) title.textContent = `Riders (${total})`;

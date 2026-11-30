@@ -1,5 +1,4 @@
 """PCS matching derives road profile URLs from namespace rider slugs."""
-from datetime import datetime
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,7 +13,6 @@ from webapp.extensions import db
 from webapp.integrations.cdb.field_configuration import default_rows
 from webapp.integrations.pcs import PcsRiderMatcher, _normalize_pcs_rider_path
 from webapp.models import Namespace
-from webapp.models.ns.activity_monitor import ActivityMonitorRider
 from webapp.models.ns.base import NamespaceBase
 from webapp.models.ns.cdb import Rider
 from webapp.models.ns.field_configuration import FieldLevelConfiguration
@@ -112,7 +110,7 @@ def test_matcher_rejects_wrong_namespace_and_main_connections(app, matcher_names
             PcsRiderMatcher(main).match(None, '/rider/alpha-rider/road')
 
 
-def test_drop_script_preserves_slugs_other_namespaces_and_activity_monitor(matcher_namespaces):
+def test_drop_script_preserves_slugs_other_namespaces_and_activity_monitor(matcher_namespaces, create_legacy_activity_tables):
     _, engines = matcher_namespaces
     for engine in engines:
         with engine.begin() as conn:
@@ -122,12 +120,9 @@ def test_drop_script_preserves_slugs_other_namespaces_and_activity_monitor(match
             conn.execute(FieldLevelConfiguration.__table__.insert().values(
                 object='rider', name='pcs_rider_path', slug='rider:pcs_rider_path',
                 is_mapped_to_cdb=False, is_editable=False, is_require_approval=True))
-    ActivityMonitorRider.__table__.create(engines[0])
     with engines[0].begin() as conn:
-        now = datetime.utcnow()
-        conn.execute(ActivityMonitorRider.__table__.insert().values(
-            id=1, identity_key='monitor-only', pcs_rider_path='/rider/monitor-only',
-            created_at=now, updated_at=now))
+        create_legacy_activity_tables(conn)
+        conn.execute(text("INSERT INTO activity_monitor_riders (id, pcs_rider_path) VALUES (1, '/rider/monitor-only')"))
         before = conn.execute(select(Rider.__table__).order_by(Rider.id)).all()
     script = (Path(__file__).resolve().parents[1] / 'migrations' / 'drop_rider_pcs_rider_path_namespace.sql').read_text()
     with engines[0].connect().execution_options(isolation_level='AUTOCOMMIT') as conn:

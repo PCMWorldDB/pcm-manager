@@ -181,14 +181,12 @@ document.addEventListener('DOMContentLoaded', function () {
         {{ team.team_name or ('Team #' ~ team.team_id) }}
     </h2>
     <div id="team-identifiers" class="text-muted d-flex flex-wrap align-items-baseline gap-2 column-gap-4">
-        <span id="team-cdb-id">Team Id: <strong>{{ team.team_id }}</strong></span>
-        <div id="team-abbreviation">
+        <span id="team-cdb-id">Id: <strong>{{ team.team_id }}</strong></span>
+        <div id="team-abbreviation" class="d-flex align-items-baseline gap-2">
+            <span>Code:</span>
             {{ attribute_value((attribute_field_map or {}).get('abbreviation'), team.abbreviation or '-', attribute_entity_type, attribute_entity_id, attribute_namespace_slug, can_edit_attributes) }}
         </div>
     </div>
-</div>
-<div>
-    <a class="btn btn-outline-secondary" href="{{ url_for('web.teams') }}">Back to Teams</a>
 </div>
 {% endblock %}
 
