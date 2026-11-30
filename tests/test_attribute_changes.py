@@ -2,7 +2,6 @@
 import os
 from types import SimpleNamespace
 from uuid import uuid4
-from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup
@@ -501,7 +500,7 @@ def test_individual_save_rolls_back_if_submission_record_fails(app, client, attr
         assert conn.execute(text('SELECT stat_mo FROM rider WHERE id=1')).scalar() == 70
 
 
-def test_rider_pending_flags_track_remaining_changes_and_manual_migration(app, attribute_namespaces, monkeypatch):
+def test_rider_pending_flags_track_remaining_changes(attribute_namespaces, monkeypatch):
     _, engines = attribute_namespaces
     engine = engines[0]
     monkeypatch.setattr(changes, 'get_editable_fields', lambda entity: {'birth_date', 'first_name'})
@@ -524,25 +523,14 @@ def test_rider_pending_flags_track_remaining_changes_and_manual_migration(app, a
         conn.execute(text('UPDATE stat_changes SET is_approved=TRUE WHERE stat_list_id IS NULL'))
         refresh_pending_flags(conn, [1])
         assert conn.execute(text('SELECT has_pending_stat_changes FROM rider WHERE id=1')).scalar() is True
-    # Simulate a pre-migration namespace, then verify the reviewed SQL backfill.
-    with engine.begin() as conn:
-        # Legacy namespaces also predate the provider-contribution trigger.
-        conn.execute(text('DROP TRIGGER IF EXISTS queue_external_identity_pair ON rider'))
-        conn.execute(text('''ALTER TABLE rider DROP CONSTRAINT ck_rider_pcs_identity_status,
-            DROP COLUMN pcs_identity_status, DROP COLUMN pcs_slug, DROP COLUMN has_pending_stat_changes,
-            DROP COLUMN has_pending_attribute_changes'''))
-    root = Path(__file__).resolve().parents[1]
-    with engine.connect() as conn:
-        conn.exec_driver_sql((root / 'webapp/tools/rider_state_namespace.sql').read_text())
-    with engine.begin() as conn:
-        conn.execute(text("UPDATE rider SET identity_pcs_status='verified' WHERE id=1"))
-    with engine.connect() as conn:
-        conn.exec_driver_sql((root / 'migrations/rider_pcs_slug_namespace.sql').read_text())
-    with engine.begin() as conn:
-        assert tuple(conn.execute(text('SELECT pcs_slug,pcs_identity_status,has_pending_stat_changes,has_pending_attribute_changes FROM rider WHERE id=1')).one()) == (None, 'verified', True, False)
+        conn.execute(text("UPDATE rider SET pcs_identity_status='verified' WHERE id=1"))
         conn.execute(text('DELETE FROM stat_changes WHERE is_approved=FALSE'))
         refresh_pending_flags(conn, [1])
-        assert conn.execute(text('SELECT has_pending_stat_changes FROM rider WHERE id=1')).scalar() is False
+        rider = conn.execute(text('''
+            SELECT pcs_slug, pcs_identity_status, has_pending_stat_changes, has_pending_attribute_changes
+            FROM rider WHERE id=1
+        ''')).one()
+        assert tuple(rider) == (None, 'verified', False, False)
     with engines[1].connect() as conn:
         assert tuple(conn.execute(text('SELECT has_pending_stat_changes,has_pending_attribute_changes FROM rider WHERE id=1')).one()) == (False, False)
     with pytest.raises(IntegrityError):

@@ -49,7 +49,11 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
         engine = create_engine(db.engine.url, connect_args={'options': f'-csearch_path={schema}'})
         NamespaceBase.metadata.create_all(engine)
         with engine.begin() as conn:
-            conn.execute(text("INSERT INTO rider (id,first_name,last_name,stat_mo) VALUES (1,'Test','Rider',70)"))
+            conn.execute(text("INSERT INTO team (id, team_name) VALUES (7, 'Test Team')"))
+            conn.execute(text("""
+                INSERT INTO rider (id, first_name, last_name, team_id, stat_mo)
+                VALUES (1, 'Test', 'Rider', 7, 70)
+            """))
         user = User(username=uuid4().hex, is_active=True)
         user.roles.append(Role.query.filter_by(name=role).one())
         db.session.add(user)
@@ -60,7 +64,7 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
     monkeypatch.setattr(routes, '_get_selected_namespace', lambda _: namespace)
     monkeypatch.setattr(routes, 'create_engine', lambda url: engine if url == 'selected-list-namespace' else pytest.fail('Wrong namespace'))
     monkeypatch.setattr(routes, '_load_namespace_roster_rider', lambda ns, rider_id: SimpleNamespace(
-        cyclist_id=rider_id, team_id=None, size_cm=174, weight_kg=68, name='Test Rider',
+        cyclist_id=rider_id, team_id=7, size_cm=174, weight_kg=68, name='Test Rider',
         is_deleted=False, pcs_slug=None, first_name='Test', last_name='Rider',
     ))
     monkeypatch.setattr(routes, '_enrich_namespace_roster_rider_with_firstcycling', lambda rider: rider)
@@ -95,8 +99,10 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
             'rider-attributes', 'rider-identity',
         ]
         primary, measurements = attributes_column.select('#rider-attributes > .object-attributes > div')
-        assert [label.get_text(strip=True) for label in primary.select('.object-attribute-label')][:3] == [
-            'Team', 'Nation', 'Birth Date',
+        team_link = markup.select_one('#rider-identifiers a[href="/n/profile-test/teams/7"]')
+        assert team_link.get_text(strip=True) == 'Test Team'
+        assert [label.get_text(strip=True) for label in primary.select('.object-attribute-label')][:2] == [
+            'Nation', 'Birth Date',
         ]
         assert [label.get_text(strip=True) for label in measurements.select('.object-attribute-label')] == [
             'Height', 'Weight',
