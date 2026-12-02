@@ -373,6 +373,7 @@ EXTERNAL_SYNC_TYPE_LABELS = {
 EXTERNAL_SYNC_RUN_TYPES = ('fc_race_calendar', 'fc_teams', 'fc_riders', 'fc_race_results')
 MAX_BULK_TASK_RIDERS = 250
 MAX_BULK_TASK_RACES = 250
+RIDER_PAGE_SIZE_OPTIONS = (25, 100, 200, 'all')
 SCHEDULED_JOB_TYPES = {'race_results': 'Race Results', **RIDER_CHECK_JOBS}
 
 
@@ -5102,8 +5103,7 @@ def teams():
     rider_counts = {}
     team_filters = _load_teams_state(selected_namespace)
     rider_filters = _load_riders_state(selected_namespace)
-    riders = []
-    rider_total = 0
+    filtered_riders = []
     snapshot_riders = []
     rider_country_options = []
     rider_division_options = []
@@ -5155,7 +5155,7 @@ def teams():
                     'country': (request.form.get('country', type=str) or '').strip(),
                     'division': (request.form.get('division', type=str) or '').strip(),
                     'team': (request.form.get('team', type=str) or '').strip(),
-                    'per_page': min(max(request.form.get('per_page', type=int) or 100, 25), 250),
+                    'per_page': _rider_page_size(request.form.get('per_page', rider_filters['per_page'])),
                     'page': 1,
                 })
             _save_riders_state(selected_namespace, rider_filters)
@@ -5202,8 +5202,6 @@ def teams():
             )
     elif season_selected and active_method == 'riders':
         filters = dict(rider_filters)
-        page = rider_filters['page']
-        per_page = rider_filters['per_page']
 
         snapshot_riders, _, rider_country_options, rider_division_options = _load_namespace_roster_riders(
             selected_namespace, {'active_only': True}, snapshot=True, include_activity=_can_view_rider_activity(),
@@ -5211,16 +5209,16 @@ def teams():
         if rider_filters['activity_status'] and not _can_view_rider_activity():
             abort(403)
         filtered_riders = filter_snapshot(snapshot_riders, filters, _normalize_name_search_term)
-        rider_total = len(filtered_riders)
-        total_pages = max((rider_total + per_page - 1) // per_page, 1)
-        page = min(page, total_pages)
-        riders = filtered_riders[(page - 1) * per_page:page * per_page]
-    else:
-        page = rider_filters['page']
-        per_page = rider_filters['per_page']
-        total_pages = 1
 
     if active_method == 'riders':
+        rider_total = len(filtered_riders)
+        per_page = rider_filters['per_page']
+        page_size = max(rider_total, 1) if per_page == 'all' else per_page
+        total_pages = max((rider_total + page_size - 1) // page_size, 1)
+        page = min(rider_filters['page'], total_pages)
+        start = (page - 1) * page_size
+        end = min(start + page_size, rider_total)
+        riders = filtered_riders[start:end]
         rider_pagination = {
             'page': page,
             'per_page': per_page,
@@ -5230,10 +5228,11 @@ def teams():
             'has_next': page < total_pages,
             'prev_page': page - 1,
             'next_page': page + 1,
-            'start': ((page - 1) * per_page + 1) if rider_total else 0,
-            'end': min(page * per_page, rider_total),
+            'start': start + 1 if rider_total else 0,
+            'end': end,
         }
     else:
+        riders = []
         rider_pagination = {
             'page': rider_filters['page'],
             'per_page': rider_filters['per_page'],
@@ -5270,7 +5269,7 @@ def teams():
         rider_fetch_methods=rider_fetch_methods,
         rider_available_fetch_methods=_rider_available_fetch_methods,
         rider_pagination=rider_pagination,
-        per_page_options=(50, 100, 150, 250),
+        per_page_options=RIDER_PAGE_SIZE_OPTIONS,
         stat_fields=STAT_DELTA_FIELDS,
         rider_stats_map={rider.rider_id: _namespace_roster_stats_from_rider(rider) for rider in riders},
         can_view_activity=_can_view_rider_activity(),
@@ -6422,6 +6421,11 @@ def _default_riders_state():
     }
 
 
+def _rider_page_size(value):
+    size = value if value == 'all' else _safe_int(value)
+    return size if size in RIDER_PAGE_SIZE_OPTIONS else 100
+
+
 def _load_riders_state(namespace):
     states = session.get('riders_state_by_namespace') or {}
     saved_state = states.get(_stats_editor_session_key(namespace)) or {}
@@ -6431,7 +6435,7 @@ def _load_riders_state(namespace):
     if saved_state.get('view') in RIDER_VIEWS:
         state['view'] = saved_state['view']
     state['page'] = max(_safe_int(saved_state.get('page')) or state['page'], 1)
-    state['per_page'] = min(max(_safe_int(saved_state.get('per_page')) or state['per_page'], 25), 250)
+    state['per_page'] = _rider_page_size(saved_state.get('per_page'))
     return state
 
 

@@ -307,6 +307,31 @@
             margin: 0 auto;
             padding: 20px;
         }
+        .record-page-size {
+            width: 4rem;
+            padding-left: 0.5rem;
+            padding-right: 1.5rem;
+            background-position: right 0.375rem center;
+        }
+        tr.record-page-hidden {
+            display: none !important;
+        }
+        .record-table-toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 1020;
+            display: flow-root;
+            padding-top: 0.5rem;
+            background-color: var(--page-bg);
+        }
+        .record-table-heading {
+            position: relative;
+            z-index: 3;
+            transform: translateY(var(--record-heading-offset, 0px));
+        }
+        .table .record-table-heading th {
+            position: static;
+        }
         .page-heading {
             border-bottom: 1px solid var(--page-divider);
         }

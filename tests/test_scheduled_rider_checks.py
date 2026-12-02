@@ -486,15 +486,17 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
         assert roster.select_one('table.rider-search-table th:nth-child(2)').get_text(strip=True) == 'Actions'
         assert roster.select_one('#rider-table-title') is None
         toolbar = roster.select_one('#rider-table-toolbar')
-        selection = toolbar.find_next_sibling('form', id='rider-selection-form')
-        result_count = selection.select_one('#rider-result-count')
+        anchored_controls = toolbar.find_parent(class_='record-table-toolbar')
+        selection = anchored_controls.find_parent('form', id='rider-selection-form')
+        result_count = anchored_controls.select_one('#rider-result-count')
+        assert selection.select_one('.riders-table')
         assert result_count.parent.select_one('#per_page')['form'] == 'riders-filters-form'
         assert not toolbar.select_one('#per_page')
         assert result_count.parent.parent.select_one('#rider-selection-count')
         assert result_count.parent.parent.select_one('#clear-rider-selection')
         assert toolbar.select_one('#rider-view-switcher #rider-view')
         assert toolbar.select_one('.dropdown button[data-bs-toggle="dropdown"]')
-        assert toolbar.select_one('#rider-snapshot-updated')
+        assert not toolbar.select_one('#rider-snapshot-updated')
         assert toolbar.select_one('#refresh-riders')
         row = roster.select_one(f'.rider-row-actions:has(button[formaction="{fetch_url}"])')
         assert 'rider-selection-cell' in row.find_previous_sibling('td')['class']

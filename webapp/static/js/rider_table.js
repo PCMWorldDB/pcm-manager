@@ -53,6 +53,7 @@
     const viewControl = document.getElementById('rider-view');
     const perPage = document.getElementById('per_page');
     const refresh = document.getElementById('refresh-riders');
+    const updated = document.getElementById('rider-snapshot-updated');
     const error = document.getElementById('rider-snapshot-error');
     const filterKeys = ['q', 'country', 'division', 'team', 'stat_key', 'stat_min', 'stat_max', 'identity_flag', 'activity_status'];
     const defaults = Object.fromEntries(filterKeys.map((key) => [key, '']));
@@ -60,7 +61,7 @@
     let selected = new Set();
     const limit = Number(selectionForm?.dataset.limit || 0);
     const validViews = [...viewControl.options].map((option) => option.value);
-    const validPages = [...perPage.options].map((option) => Number(option.value));
+    const validPages = [...perPage.options].map((option) => option.value);
     try {
         const saved = JSON.parse(sessionStorage.getItem(config.storageKey));
         if (saved && typeof saved === 'object') state = {...state, ...saved};
@@ -68,7 +69,7 @@
         if (Array.isArray(savedIds)) selected = new Set(savedIds.map(String).slice(0, limit));
     } catch (_) { /* The page also works without storage. */ }
     if (!validViews.includes(state.view)) state.view = validViews[0];
-    if (!validPages.includes(Number(state.per_page))) state.per_page = Number(perPage.value);
+    state.per_page = validPages.includes(String(state.per_page)) ? String(state.per_page) : perPage.value;
     state.page = Math.max(1, Number(state.page) || 1);
     if (!config.stats.includes(state.stat_key)) state.stat_key = '';
     state.sortDirection = state.sortDirection === -1 ? -1 : 1;
@@ -173,10 +174,12 @@
         let riders = snapshot.riders.filter((r) => matches(r, state));
         if (state.sortKey) riders.sort((a, b) => compare(a, b, state.sortKey, state.sortDirection));
         const total = riders.length;
-        const pages = Math.max(1, Math.ceil(total / state.per_page));
+        const pageSize = state.per_page === 'all' ? Math.max(total, 1) : Number(state.per_page);
+        const pages = Math.max(1, Math.ceil(total / pageSize));
         state.page = Math.min(state.page, pages);
-        const start = (state.page - 1) * state.per_page;
-        riders = riders.slice(start, start + Number(state.per_page));
+        const start = (state.page - 1) * pageSize;
+        const end = Math.min(start + pageSize, total);
+        riders = riders.slice(start, end);
         table.classList.toggle('riders-table-attributes', state.view === 'attributes');
         table.querySelector('colgroup').innerHTML = (selectionForm ? '<col class="col-select">' : '')
             + (rowActionsTemplate ? '<col class="col-rider-actions">' : '')
@@ -206,7 +209,7 @@
         const title = document.getElementById('rider-table-title');
         if (title) title.textContent = `Riders (${total})`;
         document.getElementById('rider-result-start').textContent = total ? start + 1 : 0;
-        document.getElementById('rider-result-end').textContent = Math.min(start + Number(state.per_page), total);
+        document.getElementById('rider-result-end').textContent = end;
         document.getElementById('rider-result-total').textContent = total;
         document.getElementById('riders-empty').hidden = total !== 0;
         const nav = document.getElementById('rider-pagination');
@@ -221,7 +224,7 @@
             last = page;
         }
         nav.innerHTML = `<ul class="pagination mb-0 flex-wrap">${pagination}${pageButton('Next', state.page + 1, state.page === pages)}</ul>`;
-        document.getElementById('rider-snapshot-updated').textContent = `Updated ${new Date(snapshot.updated_at).toLocaleTimeString()}`;
+        if (updated) updated.textContent = `Updated ${new Date(snapshot.updated_at).toLocaleTimeString()}`;
         updateSelection();
         persist();
     }
@@ -239,7 +242,7 @@
     filtersForm?.addEventListener('input', applyFilters);
     filtersForm?.addEventListener('change', applyFilters);
     perPage.addEventListener('change', () => {
-        state.per_page = Number(perPage.value);
+        state.per_page = perPage.value;
         state.page = 1;
         render();
     });

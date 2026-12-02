@@ -33,7 +33,11 @@ function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit 
         </form>
         ${filters ? '' : '<h5 id="rider-table-title"></h5>'}
         <span id="rider-result-count">Showing <span id="rider-result-start"></span>–<span id="rider-result-end"></span> of <span id="rider-result-total"></span></span>
-        <select id="per_page" form="riders-filters-form" name="per_page"><option value="50">50</option><option value="100" selected>100</option><option value="250">250</option></select>
+        <select id="per_page" form="riders-filters-form" name="per_page">
+            ${filters ? '<option value="25">25</option>' : '<option value="50">50</option>'}
+            <option value="100" selected>100</option>
+            ${filters ? '<option value="200">200</option><option value="all">All</option>' : '<option value="250">250</option>'}
+        </select>
         <button form="rider-selection-form" id="bulk-action" name="action" value="run_data_sync" disabled>Sync</button>
         <form id="rider-selection-form" data-limit="${limit}">
             <input type="hidden" name="rider_ids"><span id="rider-selection-count"></span>
@@ -41,7 +45,8 @@ function setup(t, {riders = [rider(1), rider(2)], namespaceId = 1, saved, limit 
             <button type="button" id="previous-rider-view">←</button>
             <select id="rider-view"><option value="stats">Stats</option><option value="attributes">Attributes</option><option value="activity">Activity</option><option value="identity">Identity</option></select>
             <button type="button" id="next-rider-view">→</button>
-            <button type="button" id="refresh-riders">Refresh</button><span id="rider-snapshot-updated"></span>
+            <button type="button" id="refresh-riders">Refresh</button>
+            ${filters ? '' : '<span id="rider-snapshot-updated"></span>'}
             <p id="rider-snapshot-error" hidden></p>
             <table class="riders-table"><colgroup></colgroup><thead></thead><tbody></tbody></table>
         </form>
@@ -179,10 +184,10 @@ test('8000 riders render one page; views and filters stay local with stable sele
     find('[data-sort="stat_mo"]').click();
     assert.equal(find('tbody tr .rider-stat').textContent, '98'); // Sorted globally, still on page 2.
     assert.equal(requests.length, 0);
-    change('#per_page', '50');
-    assert.equal(find('tbody').rows.length, 50);
+    change('#per_page', '25');
+    assert.equal(find('tbody').rows.length, 25);
     assert.equal(find('#rider-result-start').textContent, '1');
-    assert.equal(find('#per_page').selectedOptions[0].textContent, '50');
+    assert.equal(find('#per_page').selectedOptions[0].textContent, '25');
     assert.equal(requests.length, 0);
 });
 
@@ -272,13 +277,29 @@ test('accent matching, combined filters, empty results, safe HTML and zero-value
 
 test('saved state restores controls, paging and columns without persisting the roster', (t) => {
     const {find, window, config} = setup(t, {riders: Array.from({length: 300}, (_, i) => rider(i + 1)),
-        saved: {view: 'identity', page: 2, per_page: 50, q: 'Rider'}});
+        saved: {view: 'identity', page: 2, per_page: 25, q: 'Rider'}});
     assert.equal(find('#rider-view').value, 'identity');
-    assert.equal(find('#per_page').value, '50');
+    assert.equal(find('#per_page').value, '25');
     assert.equal(find('[name="q"]').value, 'Rider');
-    assert.equal(find('tbody').rows.length, 50);
-    assert.equal(find('.rider-select').value, '51');
+    assert.equal(find('tbody').rows.length, 25);
+    assert.equal(find('.rider-select').value, '26');
     assert.equal(JSON.parse(window.sessionStorage.getItem(config.storageKey)).riders, undefined);
+});
+
+test('All renders the entire filtered roster and can be restored', (t) => {
+    const {find, change} = setup(t, {riders: Array.from({length: 275}, (_, i) => rider(i + 1)),
+        saved: {per_page: 'all', page: 2}});
+    assert.equal(find('#per_page').value, 'all');
+    assert.equal(find('tbody').rows.length, 275);
+    assert.equal(find('#rider-result-end').textContent, '275');
+    assert.equal(find('#rider-pagination').hidden, true);
+    change('[name="q"]', 'no results', 'input');
+    assert.equal(find('#rider-result-end').textContent, '0');
+    assert.equal(find('#rider-pagination').hidden, true);
+    change('[name="q"]', '', 'input');
+    change('#per_page', '200');
+    assert.equal(find('tbody').rows.length, 200);
+    assert.equal(find('#rider-pagination').hidden, false);
 });
 
 test('saved filters with removed country options reset to the visible control value', (t) => {

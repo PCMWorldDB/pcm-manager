@@ -92,6 +92,14 @@ def test_team_detail_shows_firstcycling_match_for_namespace_abbreviation(app, cl
         assert checkbox['aria-label'] == 'Select attribute-alpha'
         assert not checkbox.has_attr('disabled')
         assert checkbox.find_parent('tr').select_one('a[href="/n/attribute-alpha/teams/1"]')
+        records = page.select_one('#team-records')
+        assert records.select_one('.record-table-toolbar [data-refresh-table]')
+        assert records.select_one('.record-table-toolbar #clear-team-selection')
+        assert not records.select_one('h5')
+        assert records.select_one('#team-result-count').parent.select_one('#per_page option[selected]')['value'] == '100'
+        assert [option.get_text(strip=True) for option in records.select('#per_page option')] == ['25', '100', '200', 'All']
+        assert not records.select_one('label[for="per_page"]')
+        assert records.select_one('#clear-team-selection').has_attr('disabled')
 
         response = client.get('/n/attribute-alpha/teams/1')
         assert response.status_code == 200

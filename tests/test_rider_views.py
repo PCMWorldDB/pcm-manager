@@ -610,7 +610,7 @@ def test_rider_view_columns_filters_and_namespace_state(app, client, rider_views
     assert page.status_code == 200
     markup = BeautifulSoup(page.data, 'html.parser')
     assert not markup.select('nav[aria-label="Rider views"]')
-    assert '-riders-table-5' in markup.select_one('script[src*="js/rider_table.js"]')['src']
+    assert '-riders-table-7' in markup.select_one('script[src*="js/rider_table.js"]')['src']
     assert '-riders-drag-3' in markup.select_one('script[src*="js/rider_drag_selection.js"]')['src']
     assert [option.get_text(strip=True) for option in markup.select('#rider-view option')] == [
         'Stats', 'Activity', 'Attributes', 'Identity',
@@ -667,6 +667,24 @@ def test_rider_view_columns_filters_and_namespace_state(app, client, rider_views
     assert client.post('/n/view-alpha/riders', data={'stat_key': 'mo', 'stat_min': '100'}).status_code == 400
     assert client.post('/n/view-alpha/riders', data={'stat_key': 'not_a_stat'}).status_code == 400
     assert client.get('/n/missing/riders').status_code == 404
+
+
+def test_rider_roster_all_page_size_returns_all_filtered_rows(client, rider_views):
+    _, (alpha, _) = rider_views
+    with alpha.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO rider (id, first_name, last_name)
+            SELECT rider_id, 'Example', 'Rider' FROM generate_series(3, 252) AS rider_id
+        """))
+
+    response = client.post('/n/view-alpha/riders', data={'per_page': 'all'}, follow_redirects=True)
+    assert response.status_code == 200
+    markup = BeautifulSoup(response.data, 'html.parser')
+    assert [option.get_text(strip=True) for option in markup.select('#per_page option')] == ['25', '100', '200', 'All']
+    assert markup.select_one('#per_page option[selected]')['value'] == 'all'
+    assert not markup.select_one('label[for="per_page"]')
+    assert len(markup.select('.riders-table tbody tr')) == 252
+    assert markup.select_one('#rider-result-end').get_text(strip=True) == '252'
 
 
 def test_identity_review_multiselect_flags_and_pagination(app, client, rider_views):

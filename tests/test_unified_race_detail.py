@@ -242,6 +242,13 @@ def test_race_list_bulk_selection_and_namespace_group(app, client, race_views, m
     page = BeautifulSoup(client.get('/n/race-alpha/races').data, 'html.parser')
     form = page.select_one('#race-selection-form')
     assert form['action'] == '/n/race-alpha/races/fetch-results'
+    assert form.select_one('.record-table-toolbar [data-bs-toggle="dropdown"]')
+    assert form.select_one('.record-table-toolbar #clear-race-selection')
+    assert not page.select_one('[data-record-pagination="race"] h5')
+    assert form.select_one('#race-result-count').parent.select_one('#per_page option[selected]')['value'] == '100'
+    assert [option.get_text(strip=True) for option in form.select('#per_page option')] == ['25', '100', '200', 'All']
+    assert not form.select_one('label[for="per_page"]')
+    assert form.select_one('#clear-race-selection').has_attr('disabled')
     assert page.select_one(f'.race-select[data-fetch-id="{fc_id}"]:not([disabled])')
     assert page.find('button', string='Add to Data Manager group')['formaction'] == (
         '/n/race-alpha/data-manager?object_type=race'
