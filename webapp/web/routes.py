@@ -43,7 +43,7 @@ from webapp.web.forms import (
     PasswordSetupForm,
     UserCreateForm,
 )
-from webapp.models import User, UserSecurityToken, Resource, Namespace, Role, DiscordSettings, DISCORD_WORKFLOW_CHOICES, AuditLog, AuditAction, FirstCyclingRace, RaceResultMap
+from webapp.models import User, UserSecurityToken, Resource, Namespace, Role, DiscordSettings, DISCORD_WORKFLOW_CHOICES, AuditLog, AuditAction, FirstCyclingRace, RaceResultMap, SiteSettings
 from webapp.models import Action, ExternalCallTask, ExternalCallTaskGroup, RolePermission, ScheduledJob
 from webapp.integrations.identity import MODELS as IDENTITY_MODELS, save_identity, publish_namespace_pairs
 from webapp.integrations.cdb import apply_updates_to_sqlite as _apply_release_updates_to_sqlite
@@ -58,6 +58,7 @@ from webapp.integrations.discord import (
     test_discord_channel_permissions,
 )
 from webapp.integrations.firstcycling.api import FirstCyclingClient, FirstCyclingAPIError
+from webapp.integrations.firstcycling.proxy import validate_proxy_url
 from webapp.integrations.firstcycling.rider_image import (
     FC_RIDER_IMAGE_SYNC, rider_image_directory, rider_image_key, valid_image_year,
 )
@@ -9467,7 +9468,59 @@ def settings():
             or current_user.has_permission('integrations-external-calls', 'download')
         ),
         can_access_discord_integrations=_can_access_discord_integrations(),
+        can_read_proxy_settings=current_user.has_permission('site-settings', 'read'),
     )
+
+
+@web_bp.route('/settings/proxy', methods=['GET', 'POST'])
+@login_required
+def proxy_settings():
+    """Edit the site-wide FirstCycling proxy without exposing its token."""
+    if not current_user.has_permission('site-settings', 'read'):
+        abort(403)
+    if request.method == 'POST' and not current_user.has_permission('site-settings', 'update'):
+        abort(403)
+
+    settings_row = db.session.get(SiteSettings, 1)
+    if settings_row is None:
+        abort(503)
+    if request.method == 'POST':
+        enabled = request.form.get('proxy_firstcycling_enabled') == '1'
+        url_input = (request.form.get('proxy_firstcycling_url') or '').strip()
+        token_input = request.form.get('proxy_firstcycling_token') or ''
+        try:
+            proxy_url = validate_proxy_url(url_input) if url_input else None
+            if enabled and not proxy_url:
+                raise ValueError('A proxy URL is required when enabled')
+            if enabled and not (token_input or settings_row.proxy_firstcycling_token):
+                raise ValueError('A bearer token is required when enabled')
+            if token_input and ('\n' in token_input or '\r' in token_input):
+                raise ValueError('Bearer token cannot contain line breaks')
+        except ValueError as exc:
+            flash(str(exc), 'danger')
+        else:
+            settings_row.proxy_firstcycling_enabled = enabled
+            settings_row.proxy_firstcycling_url = proxy_url
+            if token_input:
+                settings_row.proxy_firstcycling_token = token_input
+            AuditLog.log_action('site_settings_proxy_updated', current_user, resource_type='site_settings',
+                                resource_id=1, details={'enabled': enabled, 'url': proxy_url,
+                                                        'token_changed': bool(token_input)})
+            db.session.commit()
+            flash('Proxy settings saved.', 'success')
+            return redirect(url_for('web.proxy_settings'))
+
+    saved_token = settings_row.proxy_firstcycling_token
+    token_suffix = saved_token[-4:] if saved_token and len(saved_token) > 4 else None
+    proxy_view = {
+        'enabled': settings_row.proxy_firstcycling_enabled,
+        'url': settings_row.proxy_firstcycling_url,
+        'has_token': bool(saved_token),
+    }
+    response = make_response(render_template('proxy_settings.html', proxy=proxy_view, token_suffix=token_suffix,
+                                             can_update=current_user.has_permission('site-settings', 'update')))
+    response.cache_control.no_store = True
+    return response
 
 
 def _audit_resource_links(entries):

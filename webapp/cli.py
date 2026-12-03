@@ -10,7 +10,7 @@ from sqlalchemy.exc import OperationalError
 from flask import current_app
 from flask.cli import with_appcontext
 from webapp.extensions import db, bcrypt
-from webapp.models import User, Role, Namespace
+from webapp.models import User, Role, Namespace, SiteSettings
 from webapp.seeds.rbac import sync_rbac_metadata
 from webapp.config import (
     get_setting,
@@ -99,6 +99,12 @@ def initialize_database(log=None):
         configure_user_relationships()
 
         log('   ✓ Database tables created')
+
+        # A fixed primary key and database check constraint enforce one global row.
+        if db.session.get(SiteSettings, 1) is None:
+            db.session.add(SiteSettings(id=1, proxy_firstcycling_enabled=False))
+            db.session.commit()
+            log('   ✓ Site settings seeded')
 
         # Step 2: Seed roles
         log('\n2. Seeding roles, resources, actions, and permissions...')

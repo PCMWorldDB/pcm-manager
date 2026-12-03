@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}Proxy settings{% endblock %}
+{% block page_heading %}<h1>Proxy</h1>{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center"><div class="col-xl-8">
+    <div class="card">
+        <div class="card-header"><h5 class="mb-0">FirstCycling API</h5></div>
+        <div class="card-body">
+            <p class="text-muted">Routes FirstCycling API requests through the configured proxy. Rider images use their existing direct request.</p>
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" role="switch" id="proxy_firstcycling_enabled"
+                           name="proxy_firstcycling_enabled" value="1" {% if proxy.enabled %}checked{% endif %}
+                           {% if not can_update %}disabled{% endif %}>
+                    <label class="form-check-label" for="proxy_firstcycling_enabled">Enable FirstCycling proxy</label>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="proxy_firstcycling_url">Proxy URL</label>
+                    <input class="form-control" type="url" id="proxy_firstcycling_url" name="proxy_firstcycling_url"
+                           value="{{ proxy.url or '' }}" placeholder="https://proxy.example.com/v1/firstcycling"
+                           maxlength="2048" {% if not can_update %}readonly{% endif %}>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="proxy_firstcycling_token">Bearer token</label>
+                    <input class="form-control" type="password" id="proxy_firstcycling_token" name="proxy_firstcycling_token"
+                           value="" autocomplete="new-password" {% if not can_update %}readonly{% endif %}>
+                    <div class="form-text">{% if proxy.has_token %}Token saved{% if token_suffix %} (ending in {{ token_suffix }}){% endif %}. Leave blank to keep it.{% else %}No token saved.{% endif %}</div>
+                </div>
+                {% if can_update %}<button class="btn btn-primary" type="submit">Save settings</button>{% endif %}
+            </form>
+        </div>
+    </div>
+</div></div>
+{% endblock %}
