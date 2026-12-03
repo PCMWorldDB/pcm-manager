@@ -113,7 +113,7 @@ def test_superadmin_navigation_has_no_activity_monitor_links(app, client):
         with client.session_transaction() as session:
             session['_user_id'] = str(user_id)
             session['_fresh'] = True
-        for path in ('/dashboard', '/namespaces'):
+        for path in ('/dashboard', '/account'):
             response = client.get(path)
             assert response.status_code == 200
             assert b'/activity-monitor' not in response.data

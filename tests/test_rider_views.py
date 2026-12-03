@@ -730,7 +730,10 @@ def test_identity_review_multiselect_flags_and_pagination(app, client, rider_vie
     assert page_ids(filtered='1')[1] == set()
     assert client.get(path, query_string={'tab': 'identity', 'flag': ['review', 'invalid']}).status_code == 400
     beta = client.get('/n/view-beta/review?object=rider&tab=identity')
-    assert beta.status_code == 200 and b'Needs' not in beta.data and b'view-alpha' not in beta.data
+    assert beta.status_code == 200
+    beta_content = BeautifulSoup(beta.data, 'html.parser').select_one('body > .container')
+    assert 'Needs' not in beta_content.get_text()
+    assert '/n/view-alpha/' not in str(beta_content)
     with alpha.begin() as conn:
         conn.execute(text("""INSERT INTO rider (id,first_name,last_name,first_cycling_id)
             SELECT n,'Unknown','Rider',10000+n FROM generate_series(20,79) n"""))
@@ -987,7 +990,7 @@ def test_identity_review_uses_data_manager_for_bulk_actions(app, client, rider_v
     assert selection['data-limit'] == str(routes.MAX_BULK_TASK_RIDERS)
     assert '70001' in selection['data-storage-key']
     assert {box['value'] for box in selection.select('.rider-select')} == {'1', '2'}
-    actions = review.select('.dropdown-menu button')
+    actions = review.select('.dropdown-menu button[form="rider-selection-form"]')
     assert [button.get_text(strip=True) for button in actions] == ['Create New Group', 'Add to Group']
     assert all(button['formaction'] == '/n/view-beta/data-manager?object_type=rider' for button in actions)
     assert all(button['form'] == selection['id'] and button.has_attr('disabled') for button in actions)

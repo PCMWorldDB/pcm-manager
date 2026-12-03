@@ -794,33 +794,6 @@ def add_namespace_slug(endpoint, values):
         values['namespace_slug'] = selected_namespace.slug
 
 
-def _with_namespace_slug_in_url(target_url, namespace):
-    if namespace is None or not namespace.slug:
-        return target_url
-
-    parsed = urllib.parse.urlsplit(target_url or '')
-    if parsed.scheme or parsed.netloc:
-        current_host = request.host
-        if parsed.netloc and parsed.netloc != current_host:
-            return url_for('web.dashboard')
-
-    path = parsed.path or url_for('web.dashboard')
-    query = parsed.query
-    fragment = parsed.fragment
-
-    if path == '/':
-        path = url_for('web.dashboard')
-
-    parts = path.strip('/').split('/') if path.strip('/') else []
-    if len(parts) >= 2 and parts[0] == 'n':
-        parts[1] = namespace.slug
-        path = '/' + '/'.join(parts)
-    else:
-        path = f'/n/{namespace.slug}{path if path.startswith("/") else "/" + path}'
-
-    return urllib.parse.urlunsplit(('', '', path, query, fragment))
-
-
 def _resolve_namespace_season(selected_namespace):
     """Resolve year/gender from selected namespace with safe defaults."""
     if selected_namespace is None:
@@ -8644,19 +8617,11 @@ def race_detail(race_id, stage_id=None):
     )
 
 
-@web_bp.route('/namespaces')
-@login_required
-def namespaces():
-    """List the namespaces the current user can select."""
-    return render_template('namespaces.html')
-
-
 @web_bp.route('/namespace/select', methods=['POST'])
 @login_required
 def select_namespace():
     """Persist the selected namespace in session for cross-panel usage."""
     namespace_id = request.form.get('namespace_id', type=int)
-    next_url = request.form.get('next') or request.referrer or url_for('web.dashboard')
 
     available_namespaces = _get_accessible_namespaces()
     selected_namespace = None
@@ -8668,11 +8633,11 @@ def select_namespace():
 
     if selected_namespace is None:
         flash('Invalid namespace selection.', 'warning')
-        return redirect(next_url)
+        return redirect(url_for('web.dashboard'))
 
     session['selected_namespace_id'] = selected_namespace.id
     g.selected_namespace = selected_namespace
-    return redirect(_with_namespace_slug_in_url(next_url, selected_namespace))
+    return redirect(url_for('web.dashboard', namespace_slug=selected_namespace.slug))
 
 
 def _pcs_race_target(namespace, slug, year):

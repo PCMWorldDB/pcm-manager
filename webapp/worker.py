@@ -38,6 +38,8 @@ SYNC_TYPE_RACE_RESULTS = 'fc_race_results'
 RACE_RESULTS_ENDPOINT = 'get_race_results'
 logger = logging.getLogger(__name__)
 PUBLIC_WEB_MAX_ATTEMPTS = 2
+PCS_USER_AGENT = ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                  'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')
 
 
 class RetryableFetch(Exception):
@@ -108,7 +110,7 @@ def validate_request(provider, endpoint, params):
 
 def fetch_pcs_html(target):
     """Fetch one validated PCS URL without redirects; the queue owns retries."""
-    request = Request(target, headers={'User-Agent': 'WorldDB/1.0', 'Accept': 'text/html'})
+    request = Request(target, headers={'User-Agent': PCS_USER_AGENT, 'Accept': 'text/html'})
     try:
         with build_opener(_NoRedirect()).open(request, timeout=30) as response:
             html = response.read(5_000_001)
@@ -157,7 +159,7 @@ def fetch_profile(provider, target):
     slug = rider_slug_from_profile_url(target)
     if slug is None:
         raise ValueError('A canonical PCS rider profile URL is required')
-    request = Request(target, headers={'User-Agent': 'WorldDB/1.0', 'Accept': 'text/html'})
+    request = Request(target, headers={'User-Agent': PCS_USER_AGENT, 'Accept': 'text/html'})
     response_status = None
     try:
         with build_opener(_NoRedirect()).open(request, timeout=30) as response:
