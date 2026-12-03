@@ -59,6 +59,8 @@ def test_pcs_profile_fetch(monkeypatch):
     class Opener:
         def open(self, req, timeout):
             assert req.full_url == 'https://www.procyclingstats.com/rider/test-rider/road'
+            assert req.get_header('User-agent') == providers.PCS_USER_AGENT
+            assert req.get_header('Accept') == 'text/html'
             assert timeout == 30
             return BytesIO(html)
     monkeypatch.setattr(providers, 'build_opener', lambda *args: Opener())
@@ -66,6 +68,18 @@ def test_pcs_profile_fetch(monkeypatch):
     assert result['profile']['canonical_slug'] == 'test-rider'
     assert result['rows'][0]['result'] == 'DNF'
     assert result['rows'][0]['year'] == 2025
+
+
+def test_pcs_race_fetch_uses_browser_user_agent(monkeypatch):
+    class Opener:
+        def open(self, req, timeout):
+            assert req.get_header('User-agent') == providers.PCS_USER_AGENT
+            assert req.get_header('Accept') == 'text/html'
+            assert timeout == 30
+            return BytesIO(b'<html></html>')
+
+    monkeypatch.setattr(providers, 'build_opener', lambda *args: Opener())
+    assert providers.fetch_pcs_html('https://www.procyclingstats.com/race/test/2026') == b'<html></html>'
 
 
 @pytest.mark.parametrize('code', [403, 429, 503])

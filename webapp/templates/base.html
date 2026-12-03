@@ -45,9 +45,12 @@
         .table thead th,
         .data-table thead th {
             position: sticky;
-            top: 0;
+            top: var(--header-height, 0px);
             z-index: 2;
             background-color: var(--bs-modal-bg, var(--page-bg));
+        }
+        .table.external-calls-table thead th {
+            position: static;
         }
 
         /* Sortable column indicators (light & dark mode) */
@@ -318,7 +321,7 @@
         }
         .record-table-toolbar {
             position: sticky;
-            top: 0;
+            top: var(--header-height, 0px);
             z-index: 1020;
             display: flow-root;
             padding-top: 0.5rem;
@@ -354,17 +357,21 @@
             padding-bottom: 0.5rem;
         }
         body.has-side-panel {
-            padding-left: 220px;
-            --header-height: 6px;
-            background-image: linear-gradient(var(--brand-primary), var(--brand-primary));
-            background-repeat: no-repeat;
-            background-size: 100% var(--header-height);
+            --sidebar-width: 220px;
+            padding-left: var(--sidebar-width);
+            --header-height: 64px;
+        }
+        body.has-side-panel.sidebar-collapsed {
+            --sidebar-width: 64px;
         }
         body.has-side-panel .header {
-            margin-left: -220px;
-            width: calc(100% + 220px);
+            margin-left: calc(-1 * var(--sidebar-width));
+            width: calc(100% + var(--sidebar-width));
         }
         .header {
+            position: sticky;
+            top: 0;
+            z-index: 1040;
             background-color: var(--brand-primary);
             background-image: url('{{ url_for('static', filename='images/Background_blue-gradient-02.opt.png', v=config.get('STATIC_ASSET_VERSION')) }}');
             background-position: center;
@@ -372,19 +379,140 @@
             background-size: cover;
             color: white;
             padding: 0;
-            height: var(--header-height, 6px);
-            overflow: hidden;
+            height: var(--header-height, 64px);
         }
-        .header .container {
+        .header-inner {
             display: flex;
-            justify-content: center;
+            justify-content: space-between;
             align-items: center;
-            position: relative;
-            max-width: 100%;
             width: 100%;
             height: 100%;
-            padding-left: 20px;
-            padding-right: 20px;
+            padding: 0 20px;
+            gap: 16px;
+        }
+        .header-leading {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .header-brand {
+            display: flex;
+            align-items: center;
+            flex: 0 0 auto;
+            height: 100%;
+            overflow: hidden;
+        }
+        .header-brand img {
+            display: block;
+            width: 176px;
+            height: 176px;
+            object-fit: contain;
+        }
+        .sidebar-toggle {
+            flex: 0 0 44px;
+        }
+        .header-navigation {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .header-navigation-link {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            min-height: 44px;
+            padding: 8px;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
+            color: white;
+            font-family: inherit;
+            font-size: 1rem;
+            font-weight: 600;
+            text-decoration: none;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .header-navigation-link[data-tooltip]::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 5px 9px;
+            border-radius: 6px;
+            background: #1f2937;
+            color: white;
+            font-size: 0.875rem;
+            font-weight: 500;
+            line-height: 1.3;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+            opacity: 0;
+            pointer-events: none;
+            visibility: hidden;
+            z-index: 1060;
+        }
+        .header-navigation-link[data-tooltip]:not(.show):hover::after,
+        .header-navigation-link[data-tooltip]:not(.show):focus-visible::after {
+            opacity: 1;
+            visibility: visible;
+        }
+        .header-navigation-link:hover,
+        .header-navigation-link:focus-visible,
+        .header-navigation-link.show,
+        .header-navigation-link[aria-current="page"] {
+            background: rgba(255, 255, 255, 0.16);
+            color: white;
+            text-decoration: none;
+        }
+        .header-navigation-link:focus-visible,
+        .header-brand:focus-visible {
+            outline: 2px solid white;
+            outline-offset: 2px;
+        }
+        .header .navigation-icon,
+        body.dark-mode .header .navigation-icon {
+            color: white;
+            width: 20px;
+            height: 20px;
+        }
+        .theme-icon-moon,
+        body.dark-mode .theme-icon-sun {
+            display: none;
+        }
+        body.dark-mode .theme-icon-moon {
+            display: block;
+        }
+        .namespace-menu {
+            width: max-content;
+            min-width: 240px;
+            max-width: min(360px, calc(100vw - 24px));
+            max-height: min(420px, calc(100vh - 82px));
+            overflow-y: auto;
+        }
+        .namespace-menu .dropdown-item,
+        .namespace-menu .dropdown-item-text {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+        .namespace-menu .dropdown-header {
+            color: #6b7280;
+        }
+        body.dark-mode .namespace-menu .dropdown-header {
+            color: #cbd5e1;
+        }
+        .namespace-selected {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-weight: 600;
+        }
+        body.dark-mode .namespace-menu .dropdown-item-text {
+            color: var(--page-text);
         }
         .hamburger-btn {
             width: 42px;
@@ -515,70 +643,37 @@
         .dropdown-item.username:hover {
             background: none;
         }
-        body.dark-mode #userDropdown + .dropdown-menu,
-        body.dark-mode #userDropdown + .dropdown-menu .dropdown-item,
-        body.dark-mode #userDropdown + .dropdown-menu .dark-mode-toggle,
-        body.dark-mode #settingsDropdown + .dropdown-menu,
-        body.dark-mode #settingsDropdown + .dropdown-menu .dropdown-item,
-        body.dark-mode #settingsDropdown + .dropdown-menu .dark-mode-toggle {
-            color: #f9fafb;
-        }
-        
-        /* Dark mode toggle switch */
-        .dark-mode-toggle {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 16px;
-            cursor: pointer;
-            user-select: none; border: 1px solid var(--brand-primary-border); border-radius: 8px; background: transparent; color: inherit; font: inherit; gap: 16px;
-        }
-        
-        .dark-mode-toggle:hover {
-            background: rgba(0, 0, 0, 0.05);
-        }
-        
-        body.dark-mode .dark-mode-toggle:hover {
-            background: #374151;
-        }
-        
-        .toggle-switch {
-            position: relative;
-            width: 44px;
-            height: 24px;
-            background: #ccc;
-            border-radius: 12px;
-            transition: background 0.3s;
-            flex-shrink: 0;
-        }
-        
-        .toggle-switch::after {
-            content: '';
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            background: white;
-            border-radius: 50%;
-            top: 2px;
-            left: 2px;
-            transition: left 0.3s;
-        }
-        
-        body.dark-mode .toggle-switch {
-            background: var(--brand-primary);
-        }
-        
-        body.dark-mode .toggle-switch::after {
-            left: 22px;
-        }
-        
         .flash-messages {
-            margin-bottom: 20px;
+            position: fixed;
+            right: 1rem;
+            bottom: 2.5rem;
+            z-index: 1055;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            width: min(24rem, calc(100vw - 2rem));
+            pointer-events: none;
         }
         .flash {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
             padding: 12px 20px;
-            margin-bottom: 10px;
             border-radius: 4px;
+            box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+            overflow-wrap: anywhere;
+            pointer-events: auto;
+        }
+        .flash-message {
+            flex: 1;
+        }
+        .flash-dismiss {
+            border: 0;
+            background: transparent;
+            color: inherit;
+            font-size: 1.25rem;
+            line-height: 1;
+            cursor: pointer;
         }
         .flash.info {
             background: #d1ecf1;
@@ -590,7 +685,8 @@
             color: #155724;
             border: 1px solid #c3e6cb;
         }
-        .flash.error {
+        .flash.error,
+        .flash.danger {
             background: #f8d7da;
             color: #721c24;
             border: 1px solid #f5c6cb;
@@ -617,10 +713,10 @@
 
         .side-panel {
             position: fixed;
-            top: var(--header-height, 6px);
+            top: var(--header-height, 64px);
             left: 0;
-            width: 220px;
-            height: calc(100vh - var(--header-height, 6px));
+            width: var(--sidebar-width, 220px);
+            height: calc(100vh - var(--header-height, 64px));
             box-sizing: border-box;
             background: var(--page-bg);
             border-right: 1px solid var(--page-divider);
@@ -629,26 +725,6 @@
             display: flex;
             flex-direction: column;
             overflow: visible;
-        }
-        .side-panel-brand {
-            flex: 0 0 var(--brand-row-height);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            background: var(--brand-primary);
-        }
-        body.has-page-heading .side-panel-brand {
-            border-bottom: 1px solid var(--page-divider);
-            border-right: 1px solid var(--page-divider);
-            margin-right: -1px;
-        }
-        .side-panel-brand img {
-            display: block;
-            width: 176px;
-            height: 176px;
-            object-fit: contain;
-            transform: translateY(-1px);
         }
         .side-panel-content {
             padding: 10px;
@@ -671,6 +747,14 @@
             height: 18px;
             flex-shrink: 0;
             color: #000;
+        }
+        .side-panel .navigation-icon {
+            width: 22px;
+            height: 22px;
+        }
+        .side-panel .panel-lock .navigation-icon {
+            width: 18px;
+            height: 18px;
         }
         body.dark-mode .navigation-icon {
             color: #fff;
@@ -746,6 +830,18 @@
             display: inline;
             opacity: 1;
         }
+        body.sidebar-collapsed .side-panel .side-panel-label,
+        body.sidebar-collapsed .side-panel .panel-lock {
+            display: none;
+        }
+        body.sidebar-collapsed .side-panel .panel-menu-link,
+        body.sidebar-collapsed .side-panel .panel-menu-disabled,
+        body.sidebar-collapsed .side-panel .settings-btn {
+            justify-content: center;
+            gap: 0;
+            padding-left: 0;
+            padding-right: 0;
+        }
         .side-panel-label {
             font-family: inherit;
             opacity: 0;
@@ -773,19 +869,18 @@
             list-style: none;
         }
         @media (max-width: 768px) {
-            body.has-side-panel {
+            body.has-side-panel,
+            body.has-side-panel.sidebar-collapsed {
+                --sidebar-width: 48px;
                 --page-heading-height: 60px;
-                padding-left: 48px;
-            }
-            body.has-side-panel .header {
-                margin-left: -48px;
-                width: calc(100% + 48px);
+                padding-left: var(--sidebar-width);
             }
             .side-panel {
-                width: 48px;
                 overflow: visible;
             }
-            .side-panel-brand { display: none; }
+            .header-inner { padding: 0 12px; }
+            .header-brand img { width: 128px; height: 128px; }
+            .sidebar-toggle { display: none; }
             .side-panel-content, .side-panel-footer { padding: 6px; }
             .side-panel .panel-menu-link,
             .side-panel .panel-menu-disabled,
@@ -799,6 +894,11 @@
             }
             .side-panel .side-panel-label, .side-panel .panel-lock { display: none; }
         }
+        @media (max-width: 540px) {
+            .header-navigation { gap: 2px; }
+            .header-navigation-link { width: 40px; padding: 8px; }
+            .header-brand img { width: 112px; height: 112px; }
+        }
         {% block styles %}{% endblock %}
     </style>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/navigation.css', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-flat-2') }}">
@@ -807,13 +907,32 @@
 {% set page_heading %}{% block page_heading %}{% endblock %}{% endset %}
 <body class="{% if current_user.is_authenticated %}has-side-panel {% endif %}{% if page_heading|trim %}has-page-heading {% endif %}{% block body_class %}{% endblock %}">
     {% if current_user.is_authenticated %}
-    <div class="header">
-    </div>
+    <header class="header">
+        <div class="header-inner">
+            <div class="header-leading">
+                <a class="header-brand" href="{{ url_for('web.dashboard') }}" aria-label="WorldDB home" title="WorldDB home">
+                    <img src="{{ url_for('static', filename='images/wdbo_title.opt.png', v=config.get('STATIC_ASSET_VERSION')) }}" alt="WorldDB">
+                </a>
+                <button class="header-navigation-link sidebar-toggle" type="button" id="sidebarToggle" aria-controls="sidePanel" aria-expanded="true" aria-label="Collapse menu" data-tooltip="Collapse menu">
+                    {{ navigation_icon('menu') }}
+                </button>
+            </div>
+            <nav class="header-navigation" aria-label="Utility navigation">
+                <a class="header-navigation-link" href="{{ url_for('web.wiki') }}" aria-label="Wiki" data-tooltip="Wiki"{% if request.endpoint == 'web.wiki' %} aria-current="page"{% endif %}>
+                    {{ navigation_icon('wiki') }}
+                </a>
+                <button class="header-navigation-link" type="button" id="darkModeToggle" aria-label="Enable dark mode" aria-pressed="false" data-tooltip="Enable dark mode">
+                    <span class="theme-icon-sun">{{ navigation_icon('sun') }}</span>
+                    <span class="theme-icon-moon">{{ navigation_icon('moon') }}</span>
+                </button>
+                <a class="header-navigation-link" href="{{ url_for('web.account') }}" aria-label="Account" data-tooltip="Account"{% if request.endpoint == 'web.account' %} aria-current="page"{% endif %}>
+                    {{ navigation_icon('account') }}
+                </a>
+            </nav>
+        </div>
+    </header>
 
     <aside class="side-panel" id="sidePanel" aria-label="Primary navigation">
-        <a class="side-panel-brand" href="{{ url_for('web.dashboard') }}" aria-label="WorldDB home" title="WorldDB home">
-            <img src="{{ url_for('static', filename='images/wdbo_title.opt.png', v=config.get('STATIC_ASSET_VERSION')) }}" alt="WorldDB">
-        </a>
         <div class="side-panel-content">
             <div class="side-panel-section">
                 <ul class="panel-menu-list">
@@ -839,27 +958,36 @@
         <div class="side-panel-footer">
             <ul class="side-panel-utility-list">
                 <li>
-                    <a class="settings-btn" href="{{ url_for('web.wiki') }}" title="Wiki" aria-label="Wiki">
-                        {{ navigation_icon('wiki') }}
-                        <span class="side-panel-label">Wiki</span>
-                    </a>
+                    <div class="dropup">
+                        <button class="settings-btn" type="button" id="namespaceDropdown" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Namespaces" title="Namespaces">
+                            {{ navigation_icon('namespace') }}
+                            <span class="side-panel-label">Namespaces</span>
+                        </button>
+                        <ul class="dropdown-menu namespace-menu" aria-labelledby="namespaceDropdown">
+                            {% if selected_namespace %}
+                            <li><h6 class="dropdown-header">Selected namespace</h6></li>
+                            <li><div class="dropdown-item-text namespace-selected"><span>{{ selected_namespace.name }}</span><span class="badge bg-primary">Selected</span></div></li>
+                            {% endif %}
+                            {% for namespace in available_namespaces if not selected_namespace or namespace.id != selected_namespace.id %}
+                            <li>
+                                <form method="post" action="{{ url_for('web.select_namespace') }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="namespace_id" value="{{ namespace.id }}">
+                                    <button class="dropdown-item" type="submit">{{ namespace.name }}</button>
+                                </form>
+                            </li>
+                            {% else %}
+                                {% if not selected_namespace %}
+                                <li><span class="dropdown-item-text">No namespaces available</span></li>
+                                {% endif %}
+                            {% endfor %}
+                        </ul>
+                    </div>
                 </li>
                 <li>
                     <a class="settings-btn" href="{{ url_for('web.settings') }}" title="Settings" aria-label="Settings">
                         {{ navigation_icon('settings') }}
                         <span class="side-panel-label">Settings</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="user-btn" href="{{ url_for('web.account') }}" title="Account" aria-label="Account">
-                        {{ navigation_icon('account') }}
-                        <span class="side-panel-label">Account</span>
-                    </a>
-                </li>
-                <li>
-                    <a class="panel-menu-link" href="{{ url_for('web.namespaces') }}" title="Namespaces" aria-label="Namespaces">
-                        {{ navigation_icon('namespace') }}
-                        <span class="side-panel-label">Namespaces</span>
                     </a>
                 </li>
             </ul>
@@ -873,17 +1001,20 @@
     </header>
     {% endif %}
 
-    <div class="container">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                <div class="flash-messages">
-                    {% for category, message in messages %}
-                        <div class="flash {{ category }}">{{ message }}</div>
-                    {% endfor %}
-                </div>
-            {% endif %}
-        {% endwith %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="flash-messages" aria-label="Notifications">
+                {% for category, message in messages %}
+                    <div class="flash {{ category }}" role="{{ 'alert' if category in ('error', 'danger', 'warning') else 'status' }}">
+                        <span class="flash-message">{{ message }}</span>
+                        <button type="button" class="flash-dismiss" aria-label="Dismiss notification" onclick="this.closest('.flash').remove()">&times;</button>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    {% endwith %}
 
+    <div class="container">
         {% block content %}{% endblock %}
     </div>
 
@@ -909,20 +1040,43 @@
             // Dark mode toggle handler
             const darkModeToggle = document.getElementById('darkModeToggle');
             if (darkModeToggle) {
-                darkModeToggle.setAttribute('aria-checked', document.body.classList.contains('dark-mode') ? 'true' : 'false');
-                darkModeToggle.addEventListener('click', function(e) {
-                    e.preventDefault();
-
-                    
+                const updateDarkModeToggle = function() {
+                    const enabled = document.body.classList.contains('dark-mode');
+                    darkModeToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+                    const label = enabled ? 'Disable dark mode' : 'Enable dark mode';
+                    darkModeToggle.setAttribute('aria-label', label);
+                    darkModeToggle.setAttribute('data-tooltip', label);
+                };
+                updateDarkModeToggle();
+                darkModeToggle.addEventListener('click', function() {
                     document.body.classList.toggle('dark-mode');
-                    darkModeToggle.setAttribute('aria-checked', document.body.classList.contains('dark-mode') ? 'true' : 'false');
-                    
+                    updateDarkModeToggle();
                     // Save preference
                     if (document.body.classList.contains('dark-mode')) {
                         localStorage.setItem('darkMode', 'enabled');
                     } else {
                         localStorage.setItem('darkMode', 'disabled');
                     }
+                });
+            }
+
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            if (sidebarToggle) {
+                if (localStorage.getItem('sidebarCollapsed') === 'enabled') {
+                    document.body.classList.add('sidebar-collapsed');
+                }
+                const updateSidebarToggle = function() {
+                    const collapsed = document.body.classList.contains('sidebar-collapsed');
+                    sidebarToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                    const label = collapsed ? 'Expand menu' : 'Collapse menu';
+                    sidebarToggle.setAttribute('aria-label', label);
+                    sidebarToggle.setAttribute('data-tooltip', label);
+                };
+                updateSidebarToggle();
+                sidebarToggle.addEventListener('click', function() {
+                    document.body.classList.toggle('sidebar-collapsed');
+                    localStorage.setItem('sidebarCollapsed', document.body.classList.contains('sidebar-collapsed') ? 'enabled' : 'disabled');
+                    updateSidebarToggle();
                 });
             }
 

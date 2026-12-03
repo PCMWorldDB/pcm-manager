@@ -81,9 +81,14 @@ def test_object_pages_and_permissions(app, client, monkeypatch, allowed):
             sidebar = page.select_one('#sidePanel')
             assert [label.get_text(strip=True) for label in sidebar.select('.side-panel-label')] == [
                 'Data Manager', 'Review', 'Releases', 'Teams', 'Riders', 'Races',
-                'Wiki', 'Settings', 'Account', 'Namespaces',
+                'Namespaces', 'Settings',
             ]
             assert sidebar.select_one('.panel-menu-divider .side-panel-label').get_text(strip=True) == 'Teams'
+            assert sidebar.select_one('#namespaceDropdown[data-bs-toggle="dropdown"]')
+            assert not page.select_one('.header-navigation #namespaceDropdown')
+            assert page.select_one('#sidebarToggle[aria-controls="sidePanel"]')
+            assert page.select_one('#darkModeToggle')
+            assert page.select_one('.header-navigation a[aria-label="Account"][data-tooltip="Account"]')
         manager = client.get('/data-manager')
         assert manager.status_code == (200 if allowed else 403)
         if allowed:
