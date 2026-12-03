@@ -125,6 +125,11 @@ RESOURCES = [
         'description': 'Discord integration settings',
         'supported_actions': ['read', 'update'],
     },
+    {
+        'name': 'site-settings',
+        'description': 'Global proxy and integration configuration',
+        'supported_actions': ['read', 'update'],
+    },
 ]
 
 
@@ -175,6 +180,7 @@ ROLE_PERMISSIONS = {
         'integrations-external-calls': ['read', 'download', 'update'],
         'integrations-firstcycling': ['read', 'download'],
         'integrations-discord': ['read', 'update'],
+        'site-settings': ['read', 'update'],
     },
     'release_manager': {
         'activity-monitor': ['read'],
@@ -228,6 +234,7 @@ ROLE_PERMISSIONS = {
         'integrations-external-calls': ['read', 'download', 'update'],
         'integrations-firstcycling': ['read', 'download'],
         'integrations-discord': ['read', 'update'],
+        'site-settings': ['read', 'update'],
     },
     'viewer': {
         'activity-monitor': ['read'],

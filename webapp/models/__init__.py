@@ -24,6 +24,7 @@ from webapp.models.main.firstcycling import (
 from webapp.models.main.race_result_map import RaceResultMap
 from webapp.models.main.pcs import PcsRace, PcsRaceResult, PcsRider, PcsRiderResult
 from webapp.models.main.identity import RaceIdentity, RiderIdentity
+from webapp.models.main.site_settings import SiteSettings
 
 
 # Association tables and relationship configuration are handled in CLI after db.create_all()
@@ -32,6 +33,7 @@ from webapp.models.main.identity import RaceIdentity, RiderIdentity
 __all__ = [
     'RaceIdentity',
     'RiderIdentity',
+    'SiteSettings',
     'MainDBModel',
     'NamespaceModel',
     'TimestampMixin',

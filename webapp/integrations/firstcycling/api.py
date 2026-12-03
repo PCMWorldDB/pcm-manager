@@ -20,6 +20,7 @@ from webapp.models.main.firstcycling import (
     FirstCyclingRider,
     FirstCyclingTeam,
 )
+from webapp.integrations.firstcycling.proxy import proxy_configuration
 
 RACE_TYPES_WHITELIST = ['ROAD']
 logger = logging.getLogger('firstcycling')
@@ -188,9 +189,9 @@ class FirstCyclingClient:
             return url.replace(secret_segment, '/<hidden>/')
         return url
 
-    def _build_api_url(self, endpoint_path, params=None):
+    def _build_api_url(self, endpoint_path, params=None, proxy_url=None):
         endpoint_path = endpoint_path.lstrip('/')
-        url = f'{self.base_url}/{self.api_path}/{endpoint_path}'
+        url = f'{proxy_url}/{endpoint_path}' if proxy_url else f'{self.base_url}/{self.api_path}/{endpoint_path}'
         if params:
             url = f'{url}?{urlencode(params)}'
         return url
@@ -233,7 +234,8 @@ class FirstCyclingClient:
             logger.exception('Failed to record FirstCycling API call log for endpoint %s', endpoint_path)
 
     def _fetch_json(self, endpoint_path, params=None):
-        request_url = self._build_api_url(endpoint_path, params=params)
+        proxy = proxy_configuration() if has_app_context() else None
+        request_url = self._build_api_url(endpoint_path, params=params, proxy_url=proxy[0] if proxy else None)
         total_attempts = self.retry_attempts + 1
 
         for attempt in range(1, total_attempts + 1):
@@ -242,6 +244,7 @@ class FirstCyclingClient:
                 headers={
                     'Accept': 'application/json',
                     'User-Agent': 'worlddb-firstcycling-client/1.0',
+                    **({'Authorization': f'Bearer {proxy[1]}'} if proxy else {}),
                 },
             )
 

@@ -58,6 +58,13 @@
                 {{ settings_item('Discord', 'Configure namespace workflow channels and approver roles, and review integration activity.', 'web.admin_integrations', can_access_discord_integrations, 'discord') }}
             </div>
         </section>
+
+        <section class="card mb-4" aria-labelledby="proxy-heading">
+            <div class="card-header"><h5 class="mb-0" id="proxy-heading">Proxy</h5></div>
+            <div class="list-group list-group-flush">
+                {{ settings_item('FirstCycling API', 'Configure the API proxy URL and bearer token.', 'web.proxy_settings', can_read_proxy_settings) }}
+            </div>
+        </section>
     </div>
 </div>
 {% endblock %}
