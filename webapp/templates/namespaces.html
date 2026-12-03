@@ -2,11 +2,11 @@
 
 {% block title %}Namespaces{% endblock %}
 
+{% block page_heading %}<h1>Namespaces</h1>{% endblock %}
+
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-xl-10">
-        <h2 class="mb-2">Namespaces</h2>
-        <p class="text-muted mb-4">Choose the CDB namespace to use across WorldDB.</p>
         {% if available_namespaces %}
         <div class="list-group">
             {% for namespace in available_namespaces %}
@@ -25,7 +25,7 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="namespace_id" value="{{ namespace.id }}">
                     <input type="hidden" name="next" value="{{ url_for('web.namespaces') }}">
-                    <button type="submit" class="btn btn-outline-primary" aria-label="Select {{ namespace.name }}">Select</button>
+                    <button type="submit" class="btn btn-outline-secondary" aria-label="Select {{ namespace.name }}">Select</button>
                 </form>
                 {% endif %}
             </div>

@@ -44,7 +44,7 @@
     {% if active_sync_view == 'fc_race_results' %}
     <p class="text-muted">Sync race results for races overlapping the selected dates.</p>
     {% endif %}
-    <button type="submit" class="btn btn-primary" {% if not is_pcs and not can_run_firstcycling_integrations %}disabled{% endif %}>
+    <button type="submit" class="btn btn-success" {% if not is_pcs and not can_run_firstcycling_integrations %}disabled{% endif %}>
         {{ 'Check PCS Rider' if is_pcs else 'Start Sync - ' ~ sync_type_display(active_sync_view) }}
     </button>
     {% if not is_pcs and not can_run_firstcycling_integrations %}

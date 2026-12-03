@@ -8,27 +8,6 @@
     max-width: 1040px;
     margin: 0 auto 48px;
 }
-.wiki-header {
-    margin-bottom: 24px;
-}
-.wiki-eyebrow {
-    color: #6b7280;
-    font-size: 0.84rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    margin-bottom: 6px;
-    text-transform: uppercase;
-}
-.wiki-header h2 {
-    color: #1f2937;
-    font-size: 1.9rem;
-    margin-bottom: 8px;
-}
-.wiki-header p {
-    color: #6b7280;
-    max-width: 760px;
-    margin-bottom: 0;
-}
 .wiki-layout {
     display: grid;
     grid-template-columns: 250px minmax(0, 1fr);
@@ -60,7 +39,6 @@
 .wiki-nav-parent {
     border: 1px solid #e5e7eb;
     border-radius: 8px;
-    background: #ffffff;
     font-weight: 700;
     padding: 9px 11px;
 }
@@ -134,7 +112,6 @@
 .wiki-note {
     border-left: 3px solid var(--brand-primary);
     padding: 10px 14px;
-    background: #f8f9fa;
     color: #4b5563;
     margin-top: 18px;
 }
@@ -146,32 +123,33 @@
 .wiki-breadcrumbs a {
     color: inherit;
 }
-body.dark-mode .wiki-eyebrow,
-body.dark-mode .wiki-header p,
-body.dark-mode .wiki-nav-title,
 body.dark-mode .wiki-nav-child,
 body.dark-mode .wiki-nav-grandchild,
 body.dark-mode .wiki-card p,
 body.dark-mode .wiki-breadcrumbs {
     color: #d1d5db;
 }
-body.dark-mode .wiki-header h2,
+body.dark-mode .wiki-nav-title,
 body.dark-mode .wiki-card h3,
 body.dark-mode .wiki-card h4,
 body.dark-mode .wiki-page h2,
 body.dark-mode .wiki-page h3 {
-    color: #f9fafb;
+    color: var(--page-text);
 }
 body.dark-mode .wiki-nav-parent {
-    background: #374151;
-    border-color: #4b5563;
+    border-color: var(--page-divider);
 }
 body.dark-mode .wiki-nav-parent.active {
     background: #4b5563;
     border-color: #6b7280;
 }
+body.dark-mode :is(.wiki-nav-parent, .wiki-nav-child, .wiki-nav-grandchild):hover {
+    color: var(--bs-link-hover-color);
+}
+body.dark-mode :is(.wiki-nav-parent, .wiki-nav-child, .wiki-nav-grandchild).active {
+    color: var(--page-text);
+}
 body.dark-mode .wiki-note {
-    background: #232a36;
     color: #d1d5db;
     border-left-color: var(--brand-primary-border);
 }
@@ -185,19 +163,10 @@ body.dark-mode .wiki-note {
 }
 {% endblock %}
 
+{% block page_heading %}<h1>{{ page_title }}</h1>{% endblock %}
+
 {% block content %}
 <div class="wiki-shell">
-    <div class="wiki-header">
-        <div class="wiki-eyebrow">WorldDB Online Wiki</div>
-        <h2>{{ page_title }}</h2>
-        {% if selected_page %}
-        <p>{{ selected_page.summary }}</p>
-        {% elif selected_section %}
-        <p>{{ selected_section.description }}</p>
-        {% else %}
-        <p>User and admin documentation for common WorldDB Online workflows.</p>
-        {% endif %}
-    </div>
 
     <div class="wiki-layout">
         <nav class="wiki-nav" aria-label="Wiki navigation">

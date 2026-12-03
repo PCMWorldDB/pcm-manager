@@ -2,12 +2,13 @@
 
 {% block title %}Create Namespace{% endblock %}
 
+{% block page_heading %}
+<h1>➕ Create New Namespace</h1>
+{% endblock %}
+
 {% block content %}
 <div class="container mt-4">
     <div class="card">
-        <div class="card-header bg-primary text-white">
-            <h4 class="mb-0">➕ Create New Namespace</h4>
-        </div>
         <div class="card-body">
             <form method="POST" action="{{ url_for('web.admin_namespace_create') }}" enctype="multipart/form-data">
                 {{ form.hidden_tag() }}
@@ -119,18 +120,18 @@
                 </div>
 
                 <div class="d-flex justify-content-between">
-                    <a href="{{ url_for('web.admin_namespaces') }}" class="btn btn-secondary">
+                    <a href="{{ url_for('web.admin_namespaces') }}" class="btn btn-outline-secondary">
                         Cancel
                     </a>
                     <div class="d-flex gap-2">
                     {% if clone_plan is defined %}
-                    <button class="btn btn-secondary" type="submit">Preview again</button>
-                    <button class="btn btn-primary" type="submit" name="confirm_clone" value="yes">Confirm and clone namespace</button>
+                    <button class="btn btn-outline-secondary" type="submit">Preview again</button>
+                    <button class="btn btn-success" type="submit" name="confirm_clone" value="yes">Confirm and clone namespace</button>
                     {% elif initial_analysis is defined %}
-                    <button class="btn btn-secondary" type="submit" name="analyze_import" value="yes">Analyze another file</button>
-                    <button class="btn btn-primary" type="submit" name="confirm_import" value="yes" {% if initial_analysis.errors %}disabled{% endif %}>Confirm and create namespace</button>
+                    <button class="btn btn-outline-secondary" type="submit" name="analyze_import" value="yes">Analyze another file</button>
+                    <button class="btn btn-success" type="submit" name="confirm_import" value="yes" {% if initial_analysis.errors %}disabled{% endif %}>Confirm and create namespace</button>
                     {% else %}
-                    {{ form.submit(class="btn btn-primary") }}
+                    {{ form.submit(class="btn btn-success") }}
                     {% endif %}
                     </div>
                 </div>

@@ -3,6 +3,7 @@
     if (!form) return;
     const boxes = [...form.querySelectorAll('.race-select')].filter((box) => !box.disabled);
     const eligible = new Set(boxes.map((box) => box.value));
+    const fetchIds = new Map(boxes.map((box) => [box.value, box.dataset.fetchId ?? box.value]));
     const buttons = [...document.querySelectorAll('button[form="race-selection-form"]')];
     const clear = document.getElementById('clear-race-selection');
     const all = document.getElementById('select-all-races');
@@ -22,9 +23,14 @@
             box.checked = selected.has(box.value);
             box.closest('tr').classList.toggle('race-selected', box.checked);
         });
-        form.elements.race_ids.value = [...selected].join(',');
+        const selectedFetchIds = [...selected].map((id) => fetchIds.get(id)).filter(Boolean);
+        form.elements.race_ids.value = selectedFetchIds.join(',');
+        if (form.elements.race_targets) form.elements.race_targets.value = [...selected].join(',');
         count.textContent = String(selected.size);
-        buttons.forEach((button) => { button.disabled = selected.size === 0; });
+        buttons.forEach((button) => {
+            button.disabled = selected.size === 0 ||
+                (button.hasAttribute('data-requires-fetchable') && selectedFetchIds.length !== selected.size);
+        });
         clear.disabled = selected.size === 0;
         all.disabled = boxes.length === 0;
         all.checked = boxes.length > 0 && selected.size === boxes.length;

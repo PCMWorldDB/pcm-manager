@@ -1,32 +1,11 @@
 {% extends "base.html" %}
-{% from '_stat_value.html' import stat_value_range, stat_value_styles %}
+{% from '_stat_value.html' import rider_stat_table, stat_value_range, stat_value_styles %}
 
 {% block title %}Rider Detail - WDB{% endblock %}
 
 {% block styles %}
 body > .container {
     max-width: 1760px;
-}
-.panel-card {
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    margin-bottom: 20px;
-}
-.panel-card .card-body {
-    padding: 20px;
-}
-body.dark-mode .panel-card {
-    background: #2d3748;
-    box-shadow: none;
-    border: 1px solid #4a5568;
-}
-body.dark-mode #rider-debug-modal {
-    --bs-modal-bg: #2d3748;
-    --bs-modal-color: #f1f5f9;
-    --bs-modal-border-color: #4a5568;
-    --bs-modal-header-border-color: #4a5568;
-    --bs-modal-footer-border-color: #4a5568;
 }
 body.dark-mode #rider-debug-modal code {
     color: #bcd6f7;
@@ -39,9 +18,6 @@ body.dark-mode #rider-debug-modal .nav-tabs {
     --bs-nav-tabs-link-active-color: #f1f5f9;
     --bs-nav-tabs-link-active-border-color: #4a5568;
 }
-body.dark-mode #rider-debug-modal .btn-close {
-    filter: invert(1) grayscale(100%) brightness(200%);
-}
 #rider-identifiers .object-attribute {
     display: flex;
     gap: 0.5rem;
@@ -51,6 +27,11 @@ body.dark-mode #rider-debug-modal .btn-close {
 }
 #rider-identifiers .attribute-inline-editor > summary svg {
     order: 1;
+}
+.rider-portrait {
+    height: calc(var(--page-heading-height) - 8px);
+    width: auto;
+    object-fit: contain;
 }
 
 .rider-flag {
@@ -82,16 +63,56 @@ body.dark-mode #rider-debug-modal .btn-close {
 .stat-value {
     font-weight: 700;
 }
-.stat-col {
-    width: 48px;
-    max-width: 48px;
-    min-width: 36px;
-    text-align: center;
+#rider-details .object-attribute {
+    border-bottom: 0;
+}
+.rider-section-title {
+    border-bottom: 1px solid var(--page-divider);
+    padding-bottom: 0.5rem;
+}
+#rider-attributes-column .object-attributes {
+    columns: 1;
+}
+#rider-attributes-column .object-attribute {
+    grid-template-columns: fit-content(60%) minmax(0, 1fr);
+    gap: 0.375rem;
+}
+#rider-attributes-column .object-attribute-value,
+#rider-attributes-column .attribute-inline-editor > summary {
+    justify-content: flex-start;
+    text-align: start;
+}
+#rider-attributes-column .object-attribute-value:has(.attribute-inline-editor[open]) {
+    grid-column: 1 / -1;
+}
+@media (min-width: 576px) {
+    #rider-attributes > .object-attributes {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 1rem;
+    }
+}
+@media (min-width: 992px) {
+    #rider-stats {
+        width: 40%;
+    }
+    #rider-attributes-column {
+        width: 60%;
+    }
+}
+.rider-stat-table {
+    width: auto;
+}
+.rider-stat-table th {
+    text-align: end;
+}
+.rider-stat-table .stat-value {
+    text-align: start;
+    font-size: 1.125rem;
 }
 
 {% endblock %}
 
-{% block content %}
 {% from '_attribute_editor.html' import attribute_field, additional_attributes with context %}
 {% set pcs_status = rider.pcs_identity_status|default('unknown', true) %}
 {% set pcs_flags = {
@@ -130,146 +151,136 @@ body.dark-mode #rider-debug-modal .btn-close {
 {% endif %}
 {% set firstcycling_display %}{% if rider.first_cycling_id %}<a href="https://firstcycling.com/rider.php?r={{ rider.first_cycling_id }}" target="_blank" rel="noopener noreferrer">{{ rider.first_cycling_id }}</a>{% else %}-{% endif %}{% endset %}
 {% set pcs_display %}{% if pcs_slug_display %}<a href="https://www.procyclingstats.com/rider/{{ pcs_slug_display }}" target="_blank" rel="noopener noreferrer">{{ pcs_slug_display }}</a>{% else %}-{% endif %}{% endset %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <div>
-        <h2 class="mb-1 d-flex align-items-center gap-2" id="rider-name-title">
-            <span>{{ (((rider.first_name or '')|trim) ~ ' ' ~ ((rider.last_name or '')|trim))|trim or ('Rider #' ~ rider.cyclist_id) }}</span>
-            <span class="rider-flag" id="rider-overall-flag" role="img" aria-label="{{ overall_flag[1] }}" tabindex="0">{{ overall_flag[0] }}</span>
-            {% if rider.has_pending_approval %}<span class="rider-flag" id="rider-pending-approval-flag" role="img" aria-label="Pending approval. This rider has stat or attribute changes awaiting approval." tabindex="0">⏳</span>{% endif %}
-        </h2>
-        <div class="text-muted mb-0 d-flex flex-wrap gap-2 column-gap-4" id="rider-identifiers">
-            <span>Rider Id: <strong>{{ rider.cyclist_id }}</strong></span>
-            <div class="d-flex align-items-baseline gap-2" id="rider-firstcycling-identifier">
-                {% if not rider.first_cycling_id %}<span class="rider-flag" role="img" aria-label="Missing FirstCycling ID" tabindex="0">🔴</span>{% endif %}
-                {{ attribute_field('first_cycling_id', 'FirstCycling', firstcycling_display) }}
-            </div>
-            <div class="d-flex align-items-baseline gap-2" id="rider-pcs-identifier">
-                <span class="rider-flag" role="img" aria-label="{{ pcs_flag[1] }}" tabindex="0">{{ pcs_flag[0] }}</span>
-                {{ attribute_field('pcs_slug', 'PCS', pcs_display) }}
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="modal fade" id="rider-debug-modal" tabindex="-1" aria-labelledby="rider-debug-title" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3 class="modal-title h5" id="rider-debug-title">Rider {{ rider.cyclist_id }} · {{ selected_namespace.slug }}</h3>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                {% set debug_sources = rider_debug_sources|default({'CDB': rider.debug_columns|default({})}) %}
-                <nav class="nav nav-tabs mb-3" role="tablist" aria-label="Rider attribute tables">
-                    {% for label in debug_sources %}
-                    <button class="nav-link{% if loop.first %} active{% endif %}" id="rider-debug-{{ label|lower }}-tab" type="button" role="tab"
-                            data-bs-toggle="tab" data-bs-target="#rider-debug-{{ label|lower }}" aria-controls="rider-debug-{{ label|lower }}"
-                            aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
-                    {% endfor %}
-                </nav>
-                <div class="tab-content">
-                    {% for label, columns in debug_sources.items() %}
-                    <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="rider-debug-{{ label|lower }}" role="tabpanel" aria-labelledby="rider-debug-{{ label|lower }}-tab" tabindex="0">
-                        <table class="table table-sm"{% if loop.first %} id="rider-debug-table"{% endif %}>
-                            <thead><tr><th scope="col">Column</th><th scope="col">Value</th></tr></thead>
-                            <tbody>
-                                {% for column, value in columns.items()|sort %}
-                                <tr><th scope="row">{{ column }}</th><td class="text-break"><code>{{ value|tojson }}</code></td></tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% endfor %}
+{% block page_heading %}
+{% from '_rider_actions.html' import rider_action_forms, rider_actions with context %}
+<div class="d-flex flex-wrap align-items-center gap-2 w-100" id="rider-header">
+    <div class="d-flex align-items-center gap-3">
+        {% if rider_photo_url %}
+            <img class="rider-portrait flex-shrink-0 rounded" src="{{ rider_photo_url }}"
+                 width="80" height="96" alt="" decoding="async">
+        {% endif %}
+        <div>
+            <h1 class="d-flex align-items-center gap-2" id="rider-name-title">
+                <span>{{ (((rider.first_name or '')|trim) ~ ' ' ~ ((rider.last_name or '')|trim))|trim or ('Rider #' ~ rider.cyclist_id) }}</span>
+                <span class="rider-flag" id="rider-overall-flag" role="img" aria-label="{{ overall_flag[1] }}" tabindex="0">{{ overall_flag[0] }}</span>
+                {% if rider.has_pending_approval %}<span class="rider-flag" id="rider-pending-approval-flag" role="img" aria-label="Pending approval. This rider has stat or attribute changes awaiting approval." tabindex="0">⏳</span>{% endif %}
+            </h1>
+            <div class="text-muted mb-0 d-flex flex-wrap gap-2 column-gap-4" id="rider-identifiers">
+                {% if team %}
+                <a href="{{ url_for('web.team_detail', namespace_slug=selected_namespace.slug, team_id=rider.team_id) }}">
+                    {{ team.team_name or rider.team_name or ('Team #' ~ rider.team_id) }}
+                </a>
+                {% elif rider.team_name %}
+                <span>{{ rider.team_name }}</span>
+                {% endif %}
+                <span>Id: <strong>{{ rider.cyclist_id }}</strong></span>
+                <div class="d-flex align-items-baseline gap-2" id="rider-firstcycling-identifier">
+                    {% if not rider.first_cycling_id %}<span class="rider-flag" role="img" aria-label="Missing FirstCycling ID" tabindex="0">🔴</span>{% endif %}
+                    {{ attribute_field('first_cycling_id', 'FC Id', firstcycling_display) }}
+                </div>
+                <div class="d-flex align-items-baseline gap-2" id="rider-pcs-identifier">
+                    <span class="rider-flag" role="img" aria-label="{{ pcs_flag[1] }}" tabindex="0">{{ pcs_flag[0] }}</span>
+                    {{ attribute_field('pcs_slug', 'PCS', pcs_display) }}
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-            </div>
         </div>
+    </div>
+    <div class="d-flex align-items-center gap-2 ms-sm-auto" id="rider-data-actions">
+        {{ rider_action_forms(selected_namespace.slug, can_add_rider_to_data_manager, rider_fetch_methods) }}
+        {{ rider_actions(rider.cyclist_id, rider.name, can_add_rider_to_data_manager, rider_fetch_methods,
+                         url_for('web.fetch_rider_data', namespace_slug=selected_namespace.slug, rider_id=rider.cyclist_id)) }}
+        <button class="btn btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#rider-debug-modal" aria-label="Debug rider attributes" title="Debug rider attributes">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m8 2 2 2m6-2-2 2M9 7V6a3 3 0 0 1 6 0v1M12 11v9"/>
+                <path d="M18 11a6 6 0 0 0-12 0v3a6 6 0 0 0 12 0v-3ZM2 13h4m12 0h4M3 5l4 4m10 0 4-4M3 21l4-4m10 0 4 4"/>
+            </svg>
+        </button>
     </div>
 </div>
 
-<section class="panel-card card" id="rider-details" aria-labelledby="rider-attributes-title rider-identity-title rider-results-summary-title">
-    <div class="card-body">
+{% endblock %}
+
+{% block content %}
+<nav class="nav nav-pills nav-subtabs mb-3" role="tablist" aria-label="Rider details">
+    <button class="nav-link active" id="rider-attributes-tab" data-bs-toggle="tab" data-bs-target="#rider-attributes-panel" type="button" role="tab" aria-controls="rider-attributes-panel" aria-selected="true">Attributes</button>
+    <button class="nav-link" id="rider-results-tab" data-bs-toggle="tab" data-bs-target="#rider-results" type="button" role="tab" aria-controls="rider-results" aria-selected="false">Results</button>
+    <button class="nav-link" id="rider-review-tab" data-bs-toggle="tab" data-bs-target="#rider-review" type="button" role="tab" aria-controls="rider-review" aria-selected="false">Reviews ({{ pending_stats|length + pending_attribute_changes|length }})</button>
+    {% if rider_external_calls is not none %}
+    <button class="nav-link" id="rider-external-calls-tab" data-bs-toggle="tab" data-bs-target="#rider-external-calls" type="button" role="tab" aria-controls="rider-external-calls" aria-selected="false">External Calls</button>
+    {% endif %}
+</nav>
+<div class="tab-content mb-4">
+<div class="tab-pane fade show active" id="rider-attributes-panel" role="tabpanel" aria-labelledby="rider-attributes-tab" tabindex="0">
+<section id="rider-details" aria-labelledby="rider-attributes-title rider-identity-title rider-stats-title rider-results-summary-title">
+    <div class="py-2">
         <div class="row g-4">
-            <div class="col-12" id="rider-attributes">
-                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-                    <h3 class="h5 mb-0" id="rider-attributes-title">Attributes</h3>
-                    <div class="d-flex align-items-center gap-2" id="rider-data-actions">
-                    {% if can_fetch_data %}
-                    <form method="post" action="{{ url_for('web.fetch_rider_data', namespace_slug=selected_namespace.slug, rider_id=rider.cyclist_id) }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-success">Fetch Data</button>
-                    </form>
-                    {% endif %}
-                    <button class="btn btn-secondary text-white" type="button" data-bs-toggle="modal" data-bs-target="#rider-debug-modal" aria-label="Debug rider attributes" title="Debug rider attributes">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="m8 2 2 2m6-2-2 2M9 7V6a3 3 0 0 1 6 0v1M12 11v9"/>
-                            <path d="M18 11a6 6 0 0 0-12 0v3a6 6 0 0 0 12 0v-3ZM2 13h4m12 0h4M3 5l4 4m10 0 4-4M3 21l4-4m10 0 4 4"/>
-                        </svg>
-                    </button>
-                    </div>
-                </div>
-                <div class="object-attributes">
-                    <div class="object-attribute">
-                        <div class="object-attribute-label">Team</div>
-                        <div class="object-attribute-value">
-                            {% if rider.team_id %}
-                                {% if team %}
-                                    <a href="{{ url_for('web.team_detail', team_id=rider.team_id) }}">
-                                        {{ team.team_name or rider.team_name or ('Team #' ~ rider.team_id) }}
-                                    </a>
-                                {% else %}
-                                    {{ rider.team_name or ('Team #' ~ rider.team_id) }}
-                                {% endif %}
-                            {% else %}
-                                {{ rider.team_name or '-' }}
-                            {% endif %}
+            <div class="col-12" id="rider-attributes-column">
+                <div id="rider-attributes">
+                    <h3 class="h5 mb-3 rider-section-title" id="rider-attributes-title">Attributes</h3>
+                    <div class="object-attributes">
+                        <div>
+                            <div class="object-attribute">
+                                <div class="object-attribute-label">Nation</div>
+                                <div class="object-attribute-value">
+                                    {% if rider.nation_name %}
+                                        {{ rider.nation_name }}
+                                    {% elif rider.region_id %}
+                                        Region #{{ rider.region_id }}
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {{ attribute_field('birth_date', 'Birth Date', rider.birth_date_display or '-') }}
+                            {{ additional_attributes(['birth_date', 'pcs_slug', 'pcs_identity_verified_override', 'size_cm', 'weight_kg', 'id', 'cyclist_id', 'first_cycling_id']) }}
+                        </div>
+                        <div>
+                            {{ attribute_field('size_cm', 'Height', (rider_measurements.get('size_cm') ~ ' CM') if rider_measurements.get('size_cm') is not none else '-') }}
+                            {{ attribute_field('weight_kg', 'Weight', (rider_measurements.get('weight_kg') ~ ' KG') if rider_measurements.get('weight_kg') is not none else '-') }}
                         </div>
                     </div>
-                    <div class="object-attribute">
-                        <div class="object-attribute-label">Nation</div>
-                        <div class="object-attribute-value">
-                            {% if rider.nation_name %}
-                                {{ rider.nation_name }}
-                            {% elif rider.region_id %}
-                                Region #{{ rider.region_id }}
-                            {% else %}
-                                -
-                            {% endif %}
-                        </div>
-                    </div>
-                    {{ attribute_field('birth_date', 'Birth Date', rider.birth_date_display or '-') }}
-                    {{ attribute_field('size_cm', 'Height', (rider_measurements.get('size_cm') ~ ' CM') if rider_measurements.get('size_cm') is not none else '-') }}
-                    {{ attribute_field('weight_kg', 'Weight', (rider_measurements.get('weight_kg') ~ ' KG') if rider_measurements.get('weight_kg') is not none else '-') }}
-                    {{ additional_attributes(['birth_date', 'pcs_slug', 'pcs_identity_verified_override', 'size_cm', 'weight_kg', 'id', 'cyclist_id', 'first_cycling_id']) }}
                 </div>
-            </div>
-            <div class="col-12" id="rider-identity">
-                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-                    <h3 class="h5 mb-0 d-flex align-items-center gap-2" id="rider-identity-title">Identity
+                <div class="mt-4" id="rider-identity">
+                    <h3 class="h5 mb-3 d-flex align-items-center gap-2 rider-section-title" id="rider-identity-title">Identity
                         <span class="rider-flag" id="rider-identity-flag" role="img" aria-label="{{ identity_flag[1] }}" tabindex="0">{{ identity_flag[0] }}</span>
                     </h3>
-                </div>
-                {% set pcs_status_labels = {'verified': 'Verified', 'review': 'Needs review', 'failed': 'Error', 'unknown': 'Unknown'} %}
-                <div class="object-attributes">
-                    <div class="object-attribute">
-                        <div class="object-attribute-label">PCS Identity Status</div>
-                        <div class="object-attribute-value">{{ 'Verified by override' if rider.pcs_identity_verified_override else pcs_status_labels.get(pcs_status, 'Unknown') }}</div>
-                    </div>
-                    <div class="object-attribute">
-                        <div class="object-attribute-label">PCS Date of Birth</div>
-                        <div class="object-attribute-value">{{ rider.pcs_birth_date or 'Unknown' }}</div>
-                    </div>
-                    {{ attribute_field('pcs_identity_verified_override', 'PCS Identity Verified Override', 'Yes' if rider.pcs_identity_verified_override else 'No') }}
-                    <div class="object-attribute">
-                        <div class="object-attribute-label">Last PCS sync (UTC)</div>
-                        <div class="object-attribute-value">{{ pcs_activity_values.get('Last PCS sync (UTC)') or '—' }}</div>
+                    {% set pcs_status_labels = {'verified': 'Verified', 'review': 'Needs review', 'failed': 'Error', 'unknown': 'Unknown'} %}
+                    <div class="object-attributes">
+                        <div class="object-attribute">
+                            <div class="object-attribute-label">PCS Identity Status</div>
+                            <div class="object-attribute-value">{{ 'Verified by override' if rider.pcs_identity_verified_override else pcs_status_labels.get(pcs_status, 'Unknown') }}</div>
+                        </div>
+                        <div class="object-attribute">
+                            <div class="object-attribute-label">PCS Date of Birth</div>
+                            <div class="object-attribute-value">{{ rider.pcs_birth_date or 'Unknown' }}</div>
+                        </div>
+                        {{ attribute_field('pcs_identity_verified_override', 'PCS Identity Verified Override', 'Yes' if rider.pcs_identity_verified_override else 'No') }}
+                        <div class="object-attribute">
+                            <div class="object-attribute-label">Last PCS sync (UTC)</div>
+                            <div class="object-attribute-value">{{ pcs_activity_values.get('Last PCS sync (UTC)') or '—' }}</div>
+                        </div>
                     </div>
                 </div>
             </div>
+            <section class="col-12" id="rider-stats" aria-labelledby="rider-stats-title">
+                {% block rider_stats_section %}
+                {% if not profile_context %}<h3 class="h5 mb-3 rider-section-title" id="rider-stats-title">Stats</h3>{% endif %}
+                {% if selected_namespace and rider_stats %}
+                {% call(stat_key, label_id) rider_stat_table(stat_fields, 'rider-stat-view') %}
+                    {% set stat_value = rider_stats.get(stat_key) %}
+                    <td class="stat-value {{ stat_value_range(stat_value) }}" headers="{{ label_id }}" data-stat-value="{{ stat_value if stat_value is not none else '' }}">
+                        {{ stat_value if stat_value is not none else '-' }}
+                    </td>
+                {% endcall %}
+                {% elif selected_namespace %}
+                <p class="text-muted mb-0">No rider stats found for this rider in the selected namespace.</p>
+                {% else %}
+                <p class="text-muted mb-0">Select a namespace to view rider stats.</p>
+                {% endif %}
+                {% endblock %}
+            </section>
             <div class="col-12" id="rider-results-summary">
-                <h3 class="h5 mb-3 d-flex align-items-center gap-2" id="rider-results-summary-title">Latest Activity
+                <h3 class="h5 mb-3 d-flex align-items-center gap-2 rider-section-title" id="rider-results-summary-title">Latest Activity
                     <span class="rider-flag" id="rider-activity-flag" role="img" aria-label="{{ activity_flag[1] }}" tabindex="0">{{ activity_flag[0] }}</span>
                 </h3>
                 {% if pcs_activity %}
@@ -289,72 +300,10 @@ body.dark-mode #rider-debug-modal .btn-close {
     </div>
 </section>
 
-<section class="panel-card card" id="rider-stats" aria-labelledby="rider-stats-title">
-    <div class="card-body">
-        {% block rider_stats_section %}
-        {% if not profile_context %}<h3 class="h5 mb-3" id="rider-stats-title">Stats</h3>{% endif %}
-        {% if selected_namespace and rider_stats %}
-        <div class="table-wrapper">
-            <table class="table table-sm table-striped align-middle mb-0">
-                <thead>
-                    <tr>
-                        {% for stat_key in stat_fields %}
-                        <th class="stat-col">{{ stat_key|upper }}</th>
-                        {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        {% for stat_key in stat_fields %}
-                        {% set stat_value = rider_stats.get(stat_key) %}
-                        <td class="stat-value stat-col {{ stat_value_range(stat_value) }}" data-stat-value="{{ stat_value if stat_value is not none else '' }}">
-                            {{ stat_value if stat_value is not none else '-' }}
-                        </td>
-                        {% endfor %}
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-        {% elif selected_namespace %}
-        <p class="text-muted mb-0">No rider stats found for this rider in the selected namespace.</p>
-        {% else %}
-        <p class="text-muted mb-0">Select a namespace to view rider stats.</p>
-        {% endif %}
-        {% endblock %}
-    </div>
-</section>
+</div>
 
-<nav class="nav nav-pills nav-subtabs mb-3" role="tablist" aria-label="Rider details">
-    <button class="nav-link active" id="rider-review-tab" data-bs-toggle="tab" data-bs-target="#rider-review" type="button" role="tab" aria-controls="rider-review" aria-selected="true">Review ({{ pending_stats|length + pending_attribute_changes|length }})</button>
-    <button class="nav-link" id="rider-results-tab" data-bs-toggle="tab" data-bs-target="#rider-results" type="button" role="tab" aria-controls="rider-results" aria-selected="false">Results</button>
-    {% if rider_external_calls is not none %}
-    <button class="nav-link" id="rider-external-calls-tab" data-bs-toggle="tab" data-bs-target="#rider-external-calls" type="button" role="tab" aria-controls="rider-external-calls" aria-selected="false">External Calls</button>
-    {% endif %}
-</nav>
-<div class="tab-content">
-<section class="tab-pane fade show active panel-card card" id="rider-review" role="tabpanel" aria-labelledby="rider-review-tab" tabindex="0">
-    <div class="card-body">
-        <h3 class="h5 mb-3" id="rider-review-title">Review ({{ pending_stats|length + pending_attribute_changes|length }})</h3>
-        <div id="rider-pending-reviews">
-        {% if pending_stats or pending_attribute_changes %}
-        <h4 class="h6">Reviews Needed</h4>
-        {% include '_rider_pending_reviews.html' %}
-        {% else %}
-        <p class="text-muted mb-0">No reviews needed</p>
-        {% endif %}
-        </div>
-        <div id="rider-history" class="mt-4" aria-labelledby="rider-history-title">
-            <h4 class="h6 mb-3" id="rider-history-title">History</h4>
-            {% with changes=rider_history, object_type='riders', hide_object=true %}
-            {% include '_attribute_history_table.html' %}
-            {% endwith %}
-            {% if attribute_history_at_limit %}<p class="text-muted">Showing the latest 200 attribute events.</p>{% endif %}
-        </div>
-    </div>
-</section>
-
-<section class="tab-pane fade panel-card card" id="rider-results" role="tabpanel" aria-labelledby="rider-results-tab" tabindex="0">
-    <div class="card-body">
+<section class="tab-pane fade" id="rider-results" role="tabpanel" aria-labelledby="rider-results-tab" tabindex="0">
+    <div class="py-2">
         <h3 class="h5 mb-3" id="rider-results-title">Results</h3>
         <h4 class="h6">FirstCycling results</h4>
         {% if rider_results %}
@@ -409,9 +358,30 @@ body.dark-mode #rider-debug-modal .btn-close {
     </div>
 </section>
 
+<section class="tab-pane fade" id="rider-review" role="tabpanel" aria-labelledby="rider-review-tab" tabindex="0">
+    <div class="py-2">
+        <h3 class="h5 mb-3" id="rider-review-title">Review ({{ pending_stats|length + pending_attribute_changes|length }})</h3>
+        <div id="rider-pending-reviews">
+        {% if pending_stats or pending_attribute_changes %}
+        <h4 class="h6">Reviews Needed</h4>
+        {% include '_rider_pending_reviews.html' %}
+        {% else %}
+        <p class="text-muted mb-0">No reviews needed</p>
+        {% endif %}
+        </div>
+        <div id="rider-history" class="mt-4" aria-labelledby="rider-history-title">
+            <h4 class="h6 mb-3" id="rider-history-title">History</h4>
+            {% with changes=rider_history, object_type='riders', hide_object=true %}
+            {% include '_attribute_history_table.html' %}
+            {% endwith %}
+            {% if attribute_history_at_limit %}<p class="text-muted">Showing the latest 200 attribute events.</p>{% endif %}
+        </div>
+    </div>
+</section>
+
 {% if rider_external_calls is not none %}
-<section class="tab-pane fade panel-card card" id="rider-external-calls" role="tabpanel" aria-labelledby="rider-external-calls-tab" tabindex="0">
-    <div class="card-body">
+<section class="tab-pane fade" id="rider-external-calls" role="tabpanel" aria-labelledby="rider-external-calls-tab" tabindex="0">
+    <div class="py-2">
         <h3 class="h5 mb-3" id="rider-external-calls-title">External Calls</h3>
         {% if rider_external_calls %}
         <div class="table-responsive">
@@ -451,6 +421,44 @@ body.dark-mode #rider-debug-modal .btn-close {
     </div>
 </section>
 {% endif %}
+</div>
+
+<div class="modal fade" id="rider-debug-modal" tabindex="-1" aria-labelledby="rider-debug-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title h5" id="rider-debug-title">Rider {{ rider.cyclist_id }} · {{ selected_namespace.slug }}</h3>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                {% set debug_sources = rider_debug_sources|default({'CDB': rider.debug_columns|default({})}) %}
+                <nav class="nav nav-tabs mb-3" role="tablist" aria-label="Rider attribute tables">
+                    {% for label in debug_sources %}
+                    <button class="nav-link{% if loop.first %} active{% endif %}" id="rider-debug-{{ label|lower }}-tab" type="button" role="tab"
+                            data-bs-toggle="tab" data-bs-target="#rider-debug-{{ label|lower }}" aria-controls="rider-debug-{{ label|lower }}"
+                            aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>
+                    {% endfor %}
+                </nav>
+                <div class="tab-content">
+                    {% for label, columns in debug_sources.items() %}
+                    <div class="tab-pane fade{% if loop.first %} show active{% endif %}" id="rider-debug-{{ label|lower }}" role="tabpanel" aria-labelledby="rider-debug-{{ label|lower }}-tab" tabindex="0">
+                        <table class="table table-sm"{% if loop.first %} id="rider-debug-table"{% endif %}>
+                            <thead><tr><th scope="col">Column</th><th scope="col">Value</th></tr></thead>
+                            <tbody>
+                                {% for column, value in columns.items()|sort %}
+                                <tr><th scope="row">{{ column }}</th><td class="text-break"><code>{{ value|tojson }}</code></td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
 </div>
 {% endblock %}
 

@@ -2,15 +2,16 @@
 
 {% block title %}Role: {{ role.display_name }}{% endblock %}
 
+{% block page_heading %}
+<h1>Role: {{ role.display_name }}</h1>
+<a href="{{ url_for('web.admin_users') }}" class="btn btn-outline-secondary btn-sm">
+    Back to Users
+</a>
+{% endblock %}
+
 {% block content %}
 <div class="container mt-4">
     <div class="card mb-3">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-            <h4 class="mb-0">Role: {{ role.display_name }}</h4>
-            <a href="{{ url_for('web.admin_users') }}" class="btn btn-light btn-sm">
-                Back to Users
-            </a>
-        </div>
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-6">
@@ -30,7 +31,7 @@
     </div>
 
     <div class="card mb-3">
-        <div class="card-header bg-secondary text-white">
+        <div class="card-header">
             <h5 class="mb-0">Permissions</h5>
         </div>
         <div class="card-body">
@@ -87,15 +88,15 @@
                     <option value="approve">Approve</option>
                 </select>
             </div>
-            <button class="btn btn-primary" name="decision" value="grant">Grant</button>
-            <button class="btn btn-outline-danger" name="decision" value="revoke">Revoke</button>
+            <button class="btn btn-success" name="decision" value="grant">Grant</button>
+            <button class="btn btn-danger" name="decision" value="revoke">Revoke</button>
         </form>
     </div>
 </section>
 {% endif %}
 
     <div class="card">
-        <div class="card-header bg-secondary text-white">
+        <div class="card-header">
             <h5 class="mb-0">Users with This Role</h5>
         </div>
         <div class="card-body">

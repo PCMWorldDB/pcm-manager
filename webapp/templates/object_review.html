@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{{ object_type|title }} Review - WDB{% endblock %}
+{% block title %}Review - WDB{% endblock %}
 {% block styles %}
 #identity-review-table .rider-selection-cell {
     cursor: pointer;
@@ -15,17 +15,34 @@
     box-shadow: inset 0 0 0 9999px rgba(13, 110, 253, .18);
 }
 {% endblock %}
+{% block page_heading %}<h1>Review</h1>{% endblock %}
+
 {% block content %}
-<h2>{{ object_type|title }} Review</h2>
-{% if object_type == 'riders' %}
-{% include '_rider_review_nav.html' %}
-{% endif %}
+<nav class="nav nav-tabs mb-3" aria-label="Review objects">
+    {% for object in review_areas %}
+    <a class="nav-link{% if review_object == object %} active{% endif %}" {% if review_object == object %}aria-current="page"{% endif %} href="{{ url_for('web.review', object=object) }}">
+        {{ object|title }}{% if object in review_counts %}
+        <span class="badge bg-secondary">{{ review_counts[object].values()|sum }}</span>{% endif %}
+    </a>
+    {% endfor %}
+</nav>
+<nav class="nav nav-pills gap-1 mb-3" aria-label="{{ review_object|title }} review types">
+    {% set object_counts = review_counts.get(review_object, {}) %}
+    {% for tab, label in review_areas[review_object].items() %}
+    <a class="nav-link{% if review_tab == tab %} active{% endif %}" {% if review_tab == tab %}aria-current="page"{% endif %} href="{{ url_for('web.review', object=review_object, tab=tab) }}">
+        {{ label }}{% if tab in object_counts %}
+        <span class="badge bg-secondary">{{ object_counts[tab] }}</span>{% endif %}
+    </a>
+    {% endfor %}
+</nav>
 {% if not selected_namespace %}
-<div class="panel-card card"><div class="card-body"><p class="mb-0">Select a namespace to review {{ object_type }}.</p></div></div>
+<div class="panel-card card"><div class="card-body"><p class="mb-0">{{ 'Select a namespace to view change history.' if review_tab == 'change_log' else 'Select a namespace to review changes.' }}</p></div></div>
+{% elif review_tab == 'change_log' %}
+{% include 'object_change_log.html' %}
 {% elif review_tab == 'identity' %}
 {% include '_rider_identity_review.html' %}
-{% elif review_tab == 'activity' %}
-<div class="panel-card card"><div class="card-body"><h5>Activity</h5><p class="text-muted mb-0">Rider race participation counts are coming soon.</p></div></div>
+{% elif review_tab in ('onboarding', 'offboarding') %}
+{% include '_rider_roster_review.html' %}
 {% elif review_tab == 'stats' %}
 {% from '_rider_review_stats.html' import stat_table with context %}
 <div class="panel-card card mb-3"><div class="card-body">
@@ -42,11 +59,5 @@
     <h5>Pending Attribute Approvals</h5>
     {% include '_attribute_review_table.html' %}
 </div></div>
-{% if object_type == 'riders' %}
-<div class="panel-card card"><div class="card-body">
-    <h5>Attribute Change History</h5>
-    {% with changes=attribute_history %}{% include '_attribute_history_table.html' %}{% endwith %}
-</div></div>
-{% endif %}
 {% endif %}
 {% endblock %}

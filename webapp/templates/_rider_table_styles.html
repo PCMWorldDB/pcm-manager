@@ -1,0 +1,84 @@
+    .riders-table {
+        table-layout: fixed;
+        width: 100%;
+        min-width: 1300px;
+    }
+    .riders-table-attributes {
+        min-width: 1050px;
+    }
+    .riders-table-wrapper {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+    #rider-view {
+        width: 6.75rem;
+        padding-left: .5rem;
+        padding-right: 1.5rem;
+        background-position: right .375rem center;
+    }
+    .riders-table .col-rider {
+        width: 200px;
+    }
+    .riders-table .col-team {
+        width: 180px;
+    }
+    .riders-table .col-country {
+        width: 130px;
+    }
+    .riders-table .col-select {
+        width: 40px;
+    }
+    .riders-table .col-rider-actions {
+        width: 2.5rem;
+    }
+    .rider-selection-cell {
+        cursor: pointer;
+        text-align: center;
+        touch-action: none;
+        user-select: none;
+    }
+    .rider-selection-cell input {
+        margin: 0;
+    }
+    .riders-table tr.rider-selected > td {
+        box-shadow: inset 0 0 0 9999px rgba(13, 110, 253, .18);
+    }
+    .riders-table .col-stat {
+        width: 48px;
+        text-align: center;
+    }
+    .rider-search-table:has(col.col-stat) {
+        min-width: 1200px;
+    }
+    .rider-search-table:has(col.col-stat) :is(.col-rider, .col-team) {
+        width: auto;
+    }
+    .rider-search-table .col-stat {
+        width: 36px;
+    }
+    .rider-search-table :is(th.col-stat, td.rider-stat) {
+        padding-inline: 0.125rem;
+    }
+    .riders-table th {
+        white-space: nowrap;
+    }
+    .riders-table .rider-flag {
+        display: inline-block;
+        cursor: help;
+    }
+    .riders-table td.rider-stat {
+        text-align: center;
+        font-weight: 600;
+    }
+    .riders-table .text-truncate-cell {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .riders-table .has-pending-attributes > a:first-child {
+        display: inline-block;
+        max-width: calc(100% - 1.75rem);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: middle;
+    }

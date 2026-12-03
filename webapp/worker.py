@@ -18,6 +18,9 @@ from sqlalchemy.orm import Session
 from webapp import create_app
 from webapp.extensions import celery as _celery, db
 from webapp.integrations.firstcycling.api import FirstCyclingClient
+from webapp.integrations.firstcycling.rider_image import (
+    RIDER_IMAGE_ENDPOINT, get_rider_image, rider_image_url,
+)
 from webapp.integrations.pcs.profile import parse_pcs_profile
 from webapp.integrations.pcs.race import RACE_ENDPOINT as PCS_RACE_ENDPOINT, parse_race_url, fetch_race as fetch_pcs_race, store_race as store_pcs_race
 from webapp.integrations.pcs.slug import rider_profile_url, rider_slug_from_profile_url, valid_rider_slug
@@ -34,7 +37,7 @@ SYNC_TYPE_RIDERS = 'fc_riders'
 SYNC_TYPE_RACE_RESULTS = 'fc_race_results'
 RACE_RESULTS_ENDPOINT = 'get_race_results'
 logger = logging.getLogger(__name__)
-PCS_MAX_ATTEMPTS = 2
+PUBLIC_WEB_MAX_ATTEMPTS = 2
 
 
 class RetryableFetch(Exception):
@@ -66,6 +69,11 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def validate_request(provider, endpoint, params):
+    if provider == 'firstcycling' and endpoint == RIDER_IMAGE_ENDPOINT:
+        if not isinstance(params, dict):
+            raise ValueError('Request parameters must be an object')
+        rider_image_url(params.get('rider_id'), params.get('season_year'))
+        return
     if provider == 'pcs' and endpoint == PCS_RACE_ENDPOINT:
         if (not isinstance(params, dict) or type(params.get('season_year')) is not int
                 or not 1 <= params['season_year'] <= 9999 or params.get('gender') not in {'Men', 'Women'}):
@@ -113,6 +121,19 @@ def fetch_pcs_html(target):
         raise ValueError(f'PCS HTTP {exc.code}') from exc
     except (URLError, TimeoutError) as exc:
         raise RetryableFetch('PCS connection failure') from exc
+
+
+def fetch_fc_image(params):
+    try:
+        return get_rider_image(params['rider_id'], params['season_year'],
+                               opener=build_opener(_NoRedirect()))
+    except HTTPError as exc:
+        if exc.code in {403, 429} or exc.code >= 500:
+            delay = max(60, retry_after(exc.headers.get('Retry-After')))
+            raise RetryableFetch('FirstCycling image cooldown required', delay, exc.code) from exc
+        raise ProfileProcessingError(f'FirstCycling image HTTP {exc.code}', exc.code) from exc
+    except (URLError, TimeoutError) as exc:
+        raise RetryableFetch('FirstCycling image connection failure') from exc
 
 
 def fetch_profile(provider, target):
@@ -165,8 +186,28 @@ def fetch_profile(provider, target):
         raise ProfileProcessingError(str(exc), response_status) from exc
 
 
-# Stable PostgreSQL advisory lock key, shared by every queue worker.
-PCS_LOCK = 812734902
+# Stable PostgreSQL advisory lock keys, shared by every queue worker.
+PUBLIC_WEB_LOCKS = {'pcs': 812734902, 'firstcycling': 812734907}
+
+
+def _is_rate_limited(provider, endpoint):
+    return provider == 'pcs' or (provider == 'firstcycling' and endpoint == RIDER_IMAGE_ENDPOINT)
+
+
+def _public_web_ready_at(provider, now):
+    query = select(
+        func.count().filter(ExternalCallTask.status == 'running'),
+        func.max(ExternalCallTask.started_at),
+        func.max(ExternalCallTask.available_at).filter(ExternalCallTask.started_at.isnot(None)),
+    ).where(ExternalCallTask.provider == provider)
+    if provider == 'firstcycling':
+        query = query.where(ExternalCallTask.endpoint == RIDER_IMAGE_ENDPOINT)
+    running, last_start, cooldown = db.session.execute(query).one()
+    delay = max(1, float(current_app.config.get('PCS_REQUEST_DELAY_SECONDS', 5)))
+    return max(filter(None, [
+        now, last_start + timedelta(seconds=delay) if last_start else None, cooldown,
+        now + timedelta(seconds=1) if running else None,
+    ]))
 
 
 def enqueue_group(requests, *, namespace_id=None, executed_by_id=None, message=None,
@@ -195,19 +236,24 @@ def enqueue_group(requests, *, namespace_id=None, executed_by_id=None, message=N
 
 
 def _add_group_requests(group, requests):
-    group.sync_types = sorted({f"{request['provider']}.{request['endpoint']}" for request in requests})
     for request in requests:
-        is_pcs = request['provider'] == 'pcs'
-        is_pcs_profile = is_pcs and request['endpoint'] == PROFILE_ENDPOINT
+        provider, endpoint = request['provider'], request['endpoint']
         # Keep the validated slug available to workers that predate URL-backed tasks.
-        params = {'rider_slug': request['params']['rider_slug']} if is_pcs_profile else request['params']
+        params = request['params']
+        request_url = None
+        if provider == 'pcs' and endpoint == PROFILE_ENDPOINT:
+            params = {'rider_slug': params['rider_slug']}
+            request_url = rider_profile_url(params['rider_slug'])
+        elif provider == 'pcs':
+            request_url = params['race_url']
+        elif endpoint == RIDER_IMAGE_ENDPOINT:
+            request_url = rider_image_url(params['rider_id'], params['season_year'])
         db.session.add(ExternalCallTask(
-            task_group_id=group.id, provider=request['provider'], endpoint=request['endpoint'],
-            request_url=(rider_profile_url(params['rider_slug']) if is_pcs_profile else params['race_url'] if is_pcs else None),
+            task_group_id=group.id, provider=provider, endpoint=endpoint, request_url=request_url,
             request_params_json=json.dumps(params), status='draft' if group.status == 'draft' else 'queued',
             related_to_id=request.get('related_to_id'),
             related_to_table=request.get('related_to_table'),
-            attempt=0, max_attempts=PCS_MAX_ATTEMPTS if is_pcs else 3,
+            attempt=0, max_attempts=PUBLIC_WEB_MAX_ATTEMPTS if _is_rate_limited(provider, endpoint) else 3,
         ))
     db.session.flush()
 
@@ -311,8 +357,10 @@ def execute_task(task_id):
     if task is None or task.status not in {'queued', 'retry_wait'} or task.available_at > now:
         db.session.rollback()
         return False
-    if task.provider == 'pcs':
-        task.max_attempts = min(task.max_attempts, PCS_MAX_ATTEMPTS)
+    provider, endpoint = task.provider, task.endpoint
+    rate_limited = _is_rate_limited(provider, endpoint)
+    if rate_limited:
+        task.max_attempts = min(task.max_attempts, PUBLIC_WEB_MAX_ATTEMPTS)
         if task.attempt >= task.max_attempts or (task.attempt > 0 and task.http_status == 200):
             task.status = task.outcome = 'failed'
             task.finished_at = now
@@ -320,22 +368,16 @@ def execute_task(task_id):
             db.session.commit()
             return True
         # Non-blocking lock avoids deadlocks with workers holding other task rows.
-        if not db.session.execute(text('SELECT pg_try_advisory_xact_lock(:key)'), {'key': PCS_LOCK}).scalar():
+        if not db.session.execute(text('SELECT pg_try_advisory_xact_lock(:key)'),
+                                  {'key': PUBLIC_WEB_LOCKS[provider]}).scalar():
             db.session.rollback()
             return False
-        running = db.session.execute(select(ExternalCallTask.id).where(
-            ExternalCallTask.provider == 'pcs', ExternalCallTask.status == 'running')).first()
-        last_start, cooldown = db.session.execute(select(
-            func.max(ExternalCallTask.started_at), func.max(ExternalCallTask.available_at)
-        ).where(ExternalCallTask.provider == 'pcs', ExternalCallTask.started_at.isnot(None))).one()
-        delay = max(1, float(current_app.config.get('PCS_REQUEST_DELAY_SECONDS', 5)))
-        if running or (last_start and now < last_start + timedelta(seconds=delay)) or (cooldown and cooldown > now):
+        if _public_web_ready_at(provider, now) > now:
             db.session.rollback()
             return False
     task.status = 'running'
     task.started_at = now
     task.attempt += 1
-    provider, endpoint = task.provider, task.endpoint
     request_url, params_json = task.request_url, task.request_params_json
     attempt, max_attempts = task.attempt, task.max_attempts
     _refresh_group(task.task_group_id)
@@ -355,9 +397,11 @@ def execute_task(task_id):
             payload = fetch_pcs_race(params)
         elif provider == 'firstcycling' and endpoint == RACE_RESULTS_ENDPOINT:
             payload = fetch_race_results(params, task.task_group_id)
+        elif provider == 'firstcycling' and endpoint == RIDER_IMAGE_ENDPOINT:
+            payload = fetch_fc_image(params)
         else:
             payload = fetch_profile(provider, request_url if provider == 'pcs' else params)
-        if provider == 'pcs':
+        if rate_limited:
             http_status = 200
         result = json.dumps(payload, default=str)
     except RetryableFetch as exc:
@@ -386,7 +430,7 @@ def execute_task(task_id):
                 result = json.dumps(store_pcs_race(params, payload, namespace_id=group.namespace_id if group else None))
         except Exception as exc:
             status, error = 'failed', str(exc)
-    if endpoint not in {RACE_RESULTS_ENDPOINT, PCS_RACE_ENDPOINT} and status not in {'retry_wait', 'cancelled'} and isinstance(params, dict):
+    if endpoint == PROFILE_ENDPOINT and status not in {'retry_wait', 'cancelled'} and isinstance(params, dict):
         try:
             with db.session.begin_nested():
                 apply_rider_check(task, params, payload, status, checked_at)
@@ -520,27 +564,19 @@ def dispatch_queued_external_groups():
 def _next_group_task(group_id):
     """Return runnable work and the earliest retry/spacing wait in this group."""
     now = datetime.utcnow()
-    running, last_start, cooldown = db.session.execute(select(
-        func.count().filter(ExternalCallTask.status == 'running'),
-        func.max(ExternalCallTask.started_at),
-        func.max(ExternalCallTask.available_at).filter(ExternalCallTask.started_at.isnot(None)),
-    ).where(ExternalCallTask.provider == 'pcs')).one()
-    delay = max(1, float(current_app.config.get('PCS_REQUEST_DELAY_SECONDS', 5)))
-    pcs_ready = not (running or (last_start and now < last_start + timedelta(seconds=delay))
-                     or (cooldown and cooldown > now))
-    pcs_after = max(filter(None, [
-        now, last_start + timedelta(seconds=delay) if last_start else None, cooldown,
-    ]))
     pending = db.session.scalars(select(ExternalCallTask).where(
         ExternalCallTask.task_group_id == group_id,
         ExternalCallTask.status.in_(['queued', 'retry_wait']),
     ).order_by(ExternalCallTask.id)).all()
     waits = []
+    provider_ready_at = {}
     task_id = None
     for task in pending:
         ready_at = task.available_at
-        if task.provider == 'pcs' and not pcs_ready:
-            ready_at = max(ready_at, pcs_after, now + timedelta(seconds=1) if running else now)
+        if _is_rate_limited(task.provider, task.endpoint):
+            if task.provider not in provider_ready_at:
+                provider_ready_at[task.provider] = _public_web_ready_at(task.provider, now)
+            ready_at = max(ready_at, provider_ready_at[task.provider])
         if ready_at <= now:
             task_id = task.id
             break

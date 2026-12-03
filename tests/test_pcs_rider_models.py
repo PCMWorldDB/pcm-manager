@@ -1,6 +1,5 @@
 """Shared PCS storage preserves profile rows without namespace dependencies."""
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -13,8 +12,7 @@ from webapp.models import PcsRider, PcsRiderResult
 from webapp.integrations.rider_checks import _store_pcs_profile
 
 
-@pytest.mark.parametrize('manual_sql', [False, True])
-def test_pcs_rider_storage(app, manual_sql):
+def test_pcs_rider_storage(app):
     schema = 'pcs_' + uuid4().hex
     with app.app_context():
         engine = db.engines['main']
@@ -22,12 +20,7 @@ def test_pcs_rider_storage(app, manual_sql):
             conn.execute(text(f'CREATE SCHEMA {schema}'))
         isolated = create_engine(engine.url, connect_args={'options': f'-csearch_path={schema}'})
         try:
-            if manual_sql:
-                sql = (Path(__file__).resolve().parents[1] / 'webapp/tools/pcs_rider_tables_main.sql').read_text()
-                with isolated.connect() as conn:
-                    conn.exec_driver_sql(sql)
-            else:
-                db.metadatas['main'].create_all(isolated, tables=[PcsRider.__table__, PcsRiderResult.__table__])
+            db.metadatas['main'].create_all(isolated, tables=[PcsRider.__table__, PcsRiderResult.__table__])
             assert PcsRider.__table__.metadata is db.metadatas['main']
             with Session(isolated) as session:
                 riders = [PcsRider(rider_slug=slug, profile_url=f'https://www.procyclingstats.com/rider/{slug}',

@@ -1,6 +1,6 @@
 {% macro attribute_review_actions(change, return_to_rider=false) %}
     {% if change.stat_list_id is not none %}
-    <a href="{{ url_for('web.bulk_editor', namespace_slug=selected_namespace.slug, tab='editor', list_id=change.stat_list_id) }}">Review list</a>
+    <a href="{{ url_for('web.data_manager_batch', namespace_slug=selected_namespace.slug, list_id=change.stat_list_id) }}">Review list</a>
     {% endif %}
     {% if can_approve_attributes and change.can_approve|default(true) %}
     <div class="d-flex flex-nowrap align-items-center gap-2">
@@ -8,7 +8,7 @@
         <form method="post" class="m-0 flex-shrink-0" action="{{ url_for('web.review_attribute', entity_type=change.entity_type, change_id=change.id, action=action, namespace_slug=selected_namespace.slug) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             {% if return_to_rider %}<input type="hidden" name="return_to_rider_id" value="{{ change.entity_id }}">{% endif %}
-            <button class="btn btn-sm {{ 'btn-success' if action == 'approve' else 'btn-outline-danger' }}">{{ action|title }}</button>
+            <button class="btn btn-sm {{ 'btn-success' if action == 'approve' else 'btn-danger' }}">{{ action|title }}</button>
         </form>
         {% endfor %}
     </div>

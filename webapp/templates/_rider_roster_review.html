@@ -1,0 +1,85 @@
+<div class="panel-card card"><div class="card-body">
+    <h5>{{ 'Unmatched riders in race results' if review_tab == 'onboarding' else 'Rider offboarding' }}</h5>
+    {% if offboarding and can_read_activity %}
+    <p class="text-muted">The offboarding count includes riders whose last recorded race was more than 90 days ago.</p>
+    {% endif %}
+    <form method="get" action="{{ url_for('web.review', namespace_slug=selected_namespace.slug) }}" class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <input type="hidden" name="object" value="rider">
+        <input type="hidden" name="tab" value="{{ review_tab }}">
+        <div>
+            <label for="roster-review-search" class="form-label">Rider</label>
+            <input id="roster-review-search" name="q" type="search" class="form-control" value="{{ review_page.params.q }}">
+        </div>
+        {% if offboarding and can_read_activity %}
+        <div>
+            <label for="roster-review-activity" class="form-label">Activity</label>
+            <select id="roster-review-activity" name="activity_status" class="form-select">
+                <option value="inactive"{% if offboarding.activity_status == 'inactive' %} selected{% endif %}>Last race over 90 days ago</option>
+                <option value=""{% if not offboarding.activity_status %} selected{% endif %}>All current riders</option>
+            </select>
+        </div>
+        {% endif %}
+        <button type="submit" class="btn btn-outline-secondary">Filter</button>
+    </form>
+    {% if candidates %}
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead><tr><th scope="col">Rider</th><th scope="col">Source</th><th scope="col">Race results</th></tr></thead>
+            <tbody>
+                {% for candidate in candidates %}
+                <tr>
+                    <td>{{ candidate.name }}</td>
+                    <td>{{ candidate.sources|join(', ') }}</td>
+                    <td>{{ candidate.races[:3]|join(', ') }}{% if candidate.races|length > 3 %} (+{{ candidate.races|length - 3 }} more){% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% elif offboarding and offboarding.riders %}
+    <div class="table-responsive">
+        <table class="table align-middle">
+            <thead>
+                <tr><th scope="col">Rider</th><th scope="col">Team</th>
+                {% if can_read_activity %}<th scope="col">Last race</th><th scope="col">Race date</th>{% endif %}
+                {% if can_offboard %}<th scope="col">Action</th>{% endif %}</tr>
+            </thead>
+            <tbody>
+                {% for rider in offboarding.riders %}
+                {% set name = rider.name or ('Rider #' ~ rider.cyclist_id) %}
+                <tr>
+                    <td><a href="{{ url_for('web.rider_detail', namespace_slug=selected_namespace.slug, rider_id=rider.cyclist_id) }}">{{ name }}</a></td>
+                    <td>{{ rider.team_name or '—' }}</td>
+                    {% if can_read_activity %}
+                    <td>{{ rider.latest_race_name or '—' }}</td><td>{{ rider.latest_result_date or '—' }}</td>
+                    {% endif %}
+                    {% if can_offboard %}
+                    <td>
+                        <details>
+                            <summary class="text-danger">Offboard <span class="visually-hidden">{{ name }}</span></summary>
+                            <form method="post" action="{{ url_for('web.offboard_rider', namespace_slug=selected_namespace.slug, rider_id=rider.cyclist_id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="activity_status" value="{{ offboarding.activity_status }}">
+                                <input type="hidden" name="q" value="{{ review_page.params.q }}">
+                                <p class="small mb-1">Remove {{ name }} from the active roster?</p>
+                                <button type="submit" class="btn btn-sm btn-danger">Confirm offboarding</button>
+                            </form>
+                        </details>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-muted mb-0">{{ 'No unmatched riders found.' if review_tab == 'onboarding' else 'No riders match these filters.' }}</p>
+    {% endif %}
+    {% if review_page.pages > 1 %}
+    <nav class="d-flex gap-2 align-items-center" aria-label="Review pagination">
+        {% if review_page.page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.review', page=review_page.page - 1, **review_page.params) }}">Previous</a>{% endif %}
+        <span>Page {{ review_page.page }} of {{ review_page.pages }}</span>
+        {% if review_page.page < review_page.pages %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.review', page=review_page.page + 1, **review_page.params) }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+</div></div>

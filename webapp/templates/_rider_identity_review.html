@@ -1,18 +1,16 @@
 <div class="panel-card card"><div class="card-body">
-    {% set can_run_data_sync = 'pcs.get_rider_profile' in rider_task_types and 'firstcycling.get_rider_profile' in rider_task_types %}
     <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
         <h5 class="mb-0">Identity review ({{ identity_review.total }})</h5>
-        {% if can_run_data_sync %}
+        {% if can_add_riders_to_data_manager %}
         <div class="dropdown">
-            <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions &gt;</button>
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">Actions &gt;</button>
             <ul class="dropdown-menu dropdown-menu-end">
-                <li><button class="dropdown-item" type="submit" form="rider-selection-form" name="action" value="run_data_sync"
-                            formaction="{{ url_for('web.rider_bulk_tasks', namespace_slug=selected_namespace.slug) }}" disabled>Fetch Data</button></li>
+                {% include '_riders_page_actions.html' %}
             </ul>
         </div>
         {% endif %}
     </div>
-    <form method="get" action="{{ url_for('web.riders_review', namespace_slug=selected_namespace.slug) }}" class="mb-4">
+    <form method="get" action="{{ url_for('web.review', namespace_slug=selected_namespace.slug) }}" class="mb-4">
         <input type="hidden" name="tab" value="identity">
         <input type="hidden" name="filtered" value="1">
         <div class="mb-3">
@@ -31,8 +29,8 @@
                 {% endfor %}
             </div>
         </fieldset>
-        <button class="btn btn-primary" type="submit">Filter</button>
-        <a class="btn btn-outline-secondary" href="{{ url_for('web.riders_review', namespace_slug=selected_namespace.slug, tab='identity') }}">Reset</a>
+        <button class="btn btn-outline-secondary" type="submit">Filter</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('web.review', namespace_slug=selected_namespace.slug, object='rider', tab='identity') }}">Reset</a>
     </form>
     {% if identity_review.riders %}
     {% for rider in identity_review.riders if can_check_identity and rider.identity_check_slug %}
@@ -44,7 +42,7 @@
         <input type="hidden" name="return_page" value="{{ identity_review.page }}">
     </form>
     {% endfor %}
-    {% if can_run_data_sync %}
+    {% if can_add_riders_to_data_manager %}
     <form method="post" id="rider-selection-form"
           data-storage-key="identity-review-selection:{{ current_user.id }}:{{ selected_namespace.id }}"
           data-filters="{{ {'flags': identity_review.flags, 'q': identity_review.q}|tojson|forceescape }}"
@@ -58,11 +56,11 @@
     {% endif %}
     <div class="table-responsive">
         <table class="table table-sm table-hover align-middle" id="identity-review-table">
-            <thead><tr>{% if can_run_data_sync %}<th scope="col"><span class="visually-hidden">Select</span></th>{% endif %}<th>Rider</th><th>Rider ID</th><th>PCS</th><th>FirstCycling ID</th><th>DOB</th><th>PCS DOB</th><th>Flags</th><th>Actions</th></tr></thead>
+            <thead><tr>{% if can_add_riders_to_data_manager %}<th scope="col"><span class="visually-hidden">Select</span></th>{% endif %}<th>Rider</th><th>Rider ID</th><th>PCS</th><th>FirstCycling ID</th><th>DOB</th><th>PCS DOB</th><th>Flags</th><th>Actions</th></tr></thead>
             <tbody>
                 {% for rider in identity_review.riders %}
                 <tr>
-                    {% if can_run_data_sync %}
+                    {% if can_add_riders_to_data_manager %}
                     <td class="rider-selection-cell"><input class="form-check-input rider-select" type="checkbox" value="{{ rider.rider_id }}"
                         aria-label="Select {{ rider.name or ('Rider #' ~ rider.rider_id) }}" {% if rider.is_deleted or rider.rider_id <= 0 %}disabled{% endif %}></td>
                     {% endif %}
@@ -80,7 +78,7 @@
                     <td>
                         <div class="d-flex flex-wrap gap-2">
                             {% if can_check_identity and rider.identity_check_slug %}
-                            <button class="btn btn-sm btn-primary" type="submit" form="identity-check-{{ rider.rider_id }}">Check PCS identity</button>
+                            <button class="btn btn-sm btn-success" type="submit" form="identity-check-{{ rider.rider_id }}">Check PCS identity</button>
                             {% endif %}
                         </div>
                     </td>
@@ -89,7 +87,7 @@
             </tbody>
         </table>
     </div>
-    {% if can_run_data_sync %}
+    {% if can_add_riders_to_data_manager %}
     </form>
     <script defer src="{{ url_for('static', filename='js/rider_drag_selection.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-riders-drag-2') }}"></script>
     <script defer src="{{ url_for('static', filename='js/rider_selection.js', v=(config.get('STATIC_ASSET_VERSION') or '') ~ '-identity-selection-1') }}"></script>
@@ -97,8 +95,8 @@
     <nav class="d-flex align-items-center justify-content-between gap-3 mt-3" aria-label="Identity review pages">
         <span class="text-muted">Page {{ identity_review.page }} of {{ identity_review.pages }} · {{ identity_review.total }} riders</span>
         <div class="d-flex gap-2">
-            {% if identity_review.page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.riders_review', namespace_slug=selected_namespace.slug, tab='identity', flag=identity_review.flags, filtered=1, q=identity_review.q, page=identity_review.page - 1) }}">Previous</a>{% endif %}
-            {% if identity_review.page < identity_review.pages %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.riders_review', namespace_slug=selected_namespace.slug, tab='identity', flag=identity_review.flags, filtered=1, q=identity_review.q, page=identity_review.page + 1) }}">Next</a>{% endif %}
+            {% if identity_review.page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.review', namespace_slug=selected_namespace.slug, object='rider', tab='identity', flag=identity_review.flags, filtered=1, q=identity_review.q, page=identity_review.page - 1) }}">Previous</a>{% endif %}
+            {% if identity_review.page < identity_review.pages %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.review', namespace_slug=selected_namespace.slug, object='rider', tab='identity', flag=identity_review.flags, filtered=1, q=identity_review.q, page=identity_review.page + 1) }}">Next</a>{% endif %}
         </div>
     </nav>
     {% else %}<p class="text-muted mb-0">No riders match these identity flags.</p>{% endif %}

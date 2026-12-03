@@ -40,9 +40,9 @@ def test_release_audit_lifecycle(app, client, actor, monkeypatch):
     monkeypatch.setattr(routes, '_create_namespace_release', lambda *a: release)
     monkeypatch.setattr(routes, '_load_namespace_releases', lambda _: [release])
     monkeypatch.setattr(routes, '_update_namespace_release_fields', lambda *a: None)
-    monkeypatch.setattr(routes, '_build_review_artifacts_for_release', lambda *a: None)
+    monkeypatch.setattr(routes, '_submit_release_for_review', lambda *a: None)
     assert client.post('/releases?tab=create', data={
-        'included_change_types': 'stats_editor', 'release_name': 'Audit',
+        'release_name': 'Audit',
     }).status_code == 302
     path = '/releases?tab=overview&release_id=1'
     # Invalid transition and denied approval must not produce audit entries.

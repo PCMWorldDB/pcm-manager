@@ -21,6 +21,7 @@ IDENTITY_FILTERS = {
 
 IDENTITY_REVIEW_FILTERS = {key: label for key, label in IDENTITY_FILTERS.items() if key}
 DEFAULT_IDENTITY_REVIEW_FLAGS = ('review', 'failed', 'unknown', 'missing_fc')
+ACTIVE_RIDER = "NOT COALESCE((to_jsonb(c)->>'is_deleted')::boolean, FALSE)"
 
 
 def identity_flag_condition(flag):
@@ -36,6 +37,17 @@ def identity_flag_condition(flag):
                   THEN 'verified' ELSE 'review' END
         ELSE COALESCE(to_jsonb(c)->>'pcs_identity_status', 'unknown') END)"""
     return f'NOT {override} AND {status} = :identity_flag'
+
+
+def identity_review_condition(flags):
+    conditions, params = [], {}
+    for index, flag in enumerate(flags):
+        if flag not in IDENTITY_REVIEW_FILTERS:
+            raise ValueError('Invalid identity review flag')
+        key = f'identity_flag_{index}'
+        conditions.append(identity_flag_condition(flag).replace(':identity_flag', ':' + key))
+        params[key] = flag
+    return '(' + ' OR '.join(conditions) + ')' if conditions else 'FALSE', params
 
 
 ACTIVITY_FILTERS = {

@@ -1,7 +1,6 @@
 """Base model classes for main and namespace databases"""
 from datetime import datetime
 from sqlalchemy import Index
-from sqlalchemy.dialects.postgresql import ARRAY
 from webapp.extensions import db
 
 
@@ -175,13 +174,14 @@ class ExternalCallTaskGroup(MainDBModel):
     namespace_id = db.Column(db.Integer, db.ForeignKey('namespaces.id', ondelete='SET NULL'),
                              nullable=True, index=True)
     namespace = db.relationship('Namespace', foreign_keys=[namespace_id])
+    data_manager_group_id = db.Column(db.Integer)
+    data_manager_request_key = db.Column(db.String(32))
     scheduled_job_id = db.Column(db.Integer, db.ForeignKey('scheduled_jobs.id', ondelete='SET NULL'), index=True)
     scheduled_job = db.relationship('ScheduledJob')
 
     # Legacy provider metadata; mixed groups have no single provider.
     provider = db.Column(db.String(50), nullable=True, index=True)
     workflow_type = db.Column(db.String(80), nullable=True, index=True)
-    sync_types = db.Column(ARRAY(db.String(320)), nullable=False, default=list, server_default='{}')
     timestamp = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     season_year = db.Column(db.Integer, nullable=True, index=True)
     gender = db.Column(db.String(20), nullable=True, index=True)
@@ -204,7 +204,8 @@ class ExternalCallTaskGroup(MainDBModel):
         db.CheckConstraint("priority IN ('high', 'low')", name='ck_external_group_priority'),
         db.CheckConstraint("origin IN ('manual', 'scheduled')", name='ck_external_group_origin'),
         Index('ix_external_group_dispatch', 'status', 'is_worker_queued', 'priority', 'timestamp', 'id'),
-        Index('ix_external_group_sync_types', 'sync_types', postgresql_using='gin'),
+        Index('ix_external_group_data_manager', 'namespace_id', 'data_manager_group_id',
+              'data_manager_request_key', unique=True),
     )
 
     def __repr__(self):

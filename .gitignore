@@ -66,6 +66,7 @@ htmlcov/
 # Storage (data files)
 data/
 storage/
+/filestore/
 
 # Celery
 celerybeat-schedule

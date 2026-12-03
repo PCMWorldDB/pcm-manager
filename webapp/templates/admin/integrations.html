@@ -2,21 +2,15 @@
 
 {% block title %}Discord - Settings{% endblock %}
 
-{% block styles %}
-    body.dark-mode .admin-integrations .bg-light {
-        background: #1f2937 !important;
-        color: #e5e7eb;
-    }
+{% block page_heading %}
+<h1>Discord</h1>
 {% endblock %}
 
 {% block content %}
 <div class="container mt-4 admin-integrations">
     <div class="card mb-3">
-        <div class="card-header bg-primary text-white">
-            <h4 class="mb-0">Discord</h4>
-        </div>
         <div class="card-body">
-                <div class="card border-0 bg-light">
+                <div class="card">
                     <div class="card-body">
                         <h5 class="mb-3">Discord Workflow Targets</h5>
                         {% if selected_namespace %}
@@ -66,9 +60,9 @@
                                                 <input name="approver_role_id" type="text" class="form-control form-control-sm" value="{{ setting.approver_role_id or '' }}" placeholder="Role ID">
                                             </td>
                                             <td class="text-nowrap">
-                                                <button type="submit" name="action" value="save" class="btn btn-sm btn-primary" {% if not can_update_discord_integrations %}disabled title="Save locked"{% endif %}>Save{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
-                                                <button type="submit" name="action" value="test" class="btn btn-sm btn-outline-primary" {% if not can_update_discord_integrations %}disabled title="Test locked"{% endif %}>Test{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
-                                                <button type="submit" name="action" value="delete" class="btn btn-sm btn-outline-danger" {% if not can_update_discord_integrations %}disabled title="Delete locked"{% endif %}>Delete{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
+                                                <button type="submit" name="action" value="save" class="btn btn-sm btn-success" {% if not can_update_discord_integrations %}disabled title="Save locked"{% endif %}>Save{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
+                                                <button type="submit" name="action" value="test" class="btn btn-sm btn-outline-secondary" {% if not can_update_discord_integrations %}disabled title="Test locked"{% endif %}>Test{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
+                                                <button type="submit" name="action" value="delete" class="btn btn-sm btn-danger" {% if not can_update_discord_integrations %}disabled title="Delete locked"{% endif %}>Delete{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
                                             </td>
                                         </form>
                                     </tr>
@@ -109,8 +103,8 @@
                                     <input id="approver_role_id" name="approver_role_id" type="text" class="form-control" placeholder="Discord role ID for mentions">
                                 </div>
                                 <div class="col-12">
-                                    <button type="submit" name="action" value="save" class="btn btn-primary" {% if not can_update_discord_integrations %}disabled title="Add Workflow Target locked"{% endif %}>Add Workflow Target{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
-                                    <button type="submit" name="action" value="test" class="btn btn-outline-primary ms-2" {% if not can_update_discord_integrations %}disabled title="Test locked"{% endif %}>Test{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
+                                    <button type="submit" name="action" value="save" class="btn btn-success" {% if not can_update_discord_integrations %}disabled title="Add Workflow Target locked"{% endif %}>Add Workflow Target{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
+                                    <button type="submit" name="action" value="test" class="btn btn-outline-secondary ms-2" {% if not can_update_discord_integrations %}disabled title="Test locked"{% endif %}>Test{% if not can_update_discord_integrations %} &#128274;{% endif %}</button>
                                 </div>
                             </div>
                         </form>

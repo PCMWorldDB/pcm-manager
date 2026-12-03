@@ -3,19 +3,21 @@
 {% block title %}External Call Task #{{ task.id }}{% endblock %}
 
 {% block styles %}
-    .task-json { background: #f8f9fa; color: #212529; border: 1px solid #dee2e6; white-space: pre-wrap; overflow-wrap: anywhere; }
-    body.dark-mode .task-json { background: #1f2937; color: #f9fafb; border-color: #4b5563; }
+    .task-json { color: inherit; border: 1px solid var(--page-divider); white-space: pre-wrap; overflow-wrap: anywhere; }
+{% endblock %}
+
+{% block page_heading %}
+<h1>External Call Task #{{ task.id }}</h1>
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <a href="{{ url_for('web.external_call_group_detail', group_id=group.id) }}">Back to Task Group #{{ group.id }}</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.external_call_task_detail', group_id=group.id, task_id=task.id) }}">Refresh</a>
+</div>
 {% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <a href="{{ url_for('web.external_call_group_detail', group_id=group.id) }}">Back to Task Group #{{ group.id }}</a>
-        <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('web.external_call_task_detail', group_id=group.id, task_id=task.id) }}">Refresh</a>
-    </div>
+<div class="container">
     <section class="card">
         <div class="card-body">
-            <h1 class="h4">External Call Task #{{ task.id }}</h1>
             <dl class="row mb-0">
                 {% for label, value in [
                     ('Task Group', group.id), ('Status', task.status), ('Outcome', task.outcome), ('Provider', task.provider),

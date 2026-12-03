@@ -49,7 +49,11 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
         engine = create_engine(db.engine.url, connect_args={'options': f'-csearch_path={schema}'})
         NamespaceBase.metadata.create_all(engine)
         with engine.begin() as conn:
-            conn.execute(text("INSERT INTO rider (id,first_name,last_name,stat_mo) VALUES (1,'Test','Rider',70)"))
+            conn.execute(text("INSERT INTO team (id, team_name) VALUES (7, 'Test Team')"))
+            conn.execute(text("""
+                INSERT INTO rider (id, first_name, last_name, team_id, stat_mo)
+                VALUES (1, 'Test', 'Rider', 7, 70)
+            """))
         user = User(username=uuid4().hex, is_active=True)
         user.roles.append(Role.query.filter_by(name=role).one())
         db.session.add(user)
@@ -60,11 +64,17 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
     monkeypatch.setattr(routes, '_get_selected_namespace', lambda _: namespace)
     monkeypatch.setattr(routes, 'create_engine', lambda url: engine if url == 'selected-list-namespace' else pytest.fail('Wrong namespace'))
     monkeypatch.setattr(routes, '_load_namespace_roster_rider', lambda ns, rider_id: SimpleNamespace(
-        cyclist_id=rider_id, team_id=None, size_cm=None, weight_kg=None, name='Test Rider',
+        cyclist_id=rider_id, team_id=7, size_cm=174, weight_kg=68, name='Test Rider',
         is_deleted=False, pcs_slug=None, first_name='Test', last_name='Rider',
     ))
     monkeypatch.setattr(routes, '_enrich_namespace_roster_rider_with_firstcycling', lambda rider: rider)
-    monkeypatch.setattr(routes, '_namespace_roster_stats_from_rider', lambda rider: {'mo': 70})
+
+    def read_stats(rider):
+        with engine.connect() as conn:
+            value = conn.execute(text('SELECT stat_mo FROM rider WHERE id=:id'), {'id': rider.cyclist_id}).scalar_one()
+        return {'mo': value}
+
+    monkeypatch.setattr(routes, '_namespace_roster_stats_from_rider', read_stats)
     base = '/riders/1/stats/'
     try:
         with client.session_transaction() as session:
@@ -72,24 +82,60 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
             session['_fresh'] = True
         profile = client.get('/riders/1')
         assert profile.status_code == 200
-        assert b'Edit Rider Stats' in profile.data
         assert b'stat_input_controls.js' in profile.data
-        assert b'>Edit Stats<' not in profile.data
         assert b'No reviews needed' in profile.data
         markup = BeautifulSoup(profile.data, 'html.parser')
+        assert markup.select_one('nav[aria-label="Riders sections"]') is None
+        assert markup.select_one('#rider-stats-toggle') is None
         editor = markup.select_one('#rider-stats-editor')
-        assert editor.has_attr('hidden')
+        assert not editor.has_attr('hidden')
         stats_card = editor.find_parent('section', id='rider-stats')
         assert stats_card is not None
         assert stats_card.select_one('#rider-stats-title').get_text(strip=True) == 'Stats'
-        assert markup.select_one('#rider-stats-view').find_parent('section') is stats_card
+        details = markup.select_one('#rider-attributes-panel.show.active #rider-details')
+        attributes_column = details.select_one('#rider-attributes-column')
+        assert attributes_column.find_next_sibling() is stats_card
+        assert [section['id'] for section in attributes_column.find_all(recursive=False)] == [
+            'rider-attributes', 'rider-identity',
+        ]
+        primary, measurements = attributes_column.select('#rider-attributes > .object-attributes > div')
+        team_link = markup.select_one('#rider-identifiers a[href="/n/profile-test/teams/7"]')
+        assert team_link.get_text(strip=True) == 'Test Team'
+        assert [label.get_text(strip=True) for label in primary.select('.object-attribute-label')][:2] == [
+            'Nation', 'Birth Date',
+        ]
+        assert [label.get_text(strip=True) for label in measurements.select('.object-attribute-label')] == [
+            'Height', 'Weight',
+        ]
+        assert [value.get_text(strip=True) for value in measurements.select('.object-attribute-value')] == [
+            '174 CM', '68 KG',
+        ]
+        rows = editor.select('.rider-stat-table tbody > tr')
+        assert len(rows) == 7
+        for row, index in zip(rows, range(0, len(routes.STAT_DELTA_FIELDS), 2)):
+            labels = row.find_all('th', recursive=False)
+            values = row.find_all('td', recursive=False)
+            assert [label.get_text(strip=True) for label in labels] == [
+                stat.upper() for stat in routes.STAT_DELTA_FIELDS[index:index + 2]
+            ]
+            assert [value['headers'] for value in values] == [[label['id']] for label in labels]
+        mountain_input = editor.select_one('input.stat-input[data-stat-name="mo"]')
+        assert mountain_input['aria-labelledby'] == 'rider-stat-edit-mo'
+        assert mountain_input['value'] == '70'
+        assert 'active' not in markup.select_one('#rider-review')['class']
         assert markup.select_one('#rider-review-title').get_text(strip=True) == 'Review (0)'
         assert markup.select_one('#rider-review #rider-history') is not None
-        actions = [form['action'].rsplit('/', 1)[-1] for form in editor.select('form[action*="/stats/"]')]
-        assert actions == (['save', 'approve'] if role == 'admin' else ['save'])
-        assert editor.select_one('#save-stat-delta-btn').get_text(strip=True) == 'Save & Submit'
-        assert not markup.select('#rider-stats-toggle')[0].parent.select('form')
-        assert b"editing ? 'View' : 'Edit'" in profile.data
+        save_button = editor.select_one('#save-stat-delta-btn')
+        assert save_button.get_text(strip=True) == 'Save & Submit'
+        assert save_button.has_attr('disabled')
+        assert save_button.find_parent('form').has_attr('hidden')
+        assert editor.select_one('form[action$="/stats/approve"]') is None
+        with monkeypatch.context() as patch:
+            patch.setattr(routes, '_can_update_stats', lambda: False)
+            patch.setattr(routes, '_can_approve_stats', lambda: False)
+            read_only = BeautifulSoup(client.get('/riders/1').data, 'html.parser').select_one('#rider-stats')
+            assert read_only.select_one('td[headers="rider-stat-view-mo"]').get_text(strip=True) == '70'
+            assert not read_only.select('input.stat-input, #save-stat-delta-btn')
         wrong_rider = json.dumps([{'first_cycling_rider_id': 2, 'stat_name': 'mo', 'final_value': 80}])
         assert client.post(base + 'save', data={'changes_json': wrong_rider}).status_code == 400
         assert client.post(base + 'submit').status_code == 302
@@ -113,6 +159,9 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
         history = client.get('/riders/1')
         assert history.status_code == 200
         markup = BeautifulSoup(history.data, 'html.parser')
+        pending_input = markup.select_one('#rider-stats-editor input[data-stat-name="mo"]')
+        assert pending_input['value'] == pending_input['data-saved-value'] == '73'
+        assert pending_input['data-original-value'] == '70'
         review = markup.select_one('#rider-review')
         assert review.h3.get_text(strip=True) == 'Review (1)'
         assert [heading.get_text(strip=True) for heading in review.select('h4')] == ['Reviews Needed', 'History']
@@ -121,6 +170,8 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
         assert markup.select_one('#rider-history').find('td', string='MO') is None
         assert b'Test Rider' in history.data
         assert (b'Approve rider stats' in history.data) == (role == 'admin')
+        approval = markup.select_one('#rider-stats-editor form[action$="/stats/approve"]')
+        assert (approval is not None) == (role == 'admin')
         if role == 'admin':
             with engine.begin() as conn:
                 conn.execute(text('UPDATE rider SET stat_mo=71 WHERE id=1'))
@@ -133,8 +184,11 @@ def test_profile_save_submit_resubmit_and_approve(app, client, monkeypatch, role
             with engine.connect() as conn:
                 assert conn.execute(text('SELECT stat_mo FROM rider WHERE id=1')).scalar_one() == 73
             markup = BeautifulSoup(client.get('/riders/1').data, 'html.parser')
+            approved_input = markup.select_one('#rider-stats-editor input[data-stat-name="mo"]')
+            assert approved_input['value'] == approved_input['data-saved-value'] == '73'
+            assert approved_input['data-original-value'] == '73'
             assert markup.select_one('#rider-pending-reviews').find('td', string='MO') is None
-            assert markup.select_one('#rider-review-tab').get_text(strip=True) == 'Review (0)'
+            assert markup.select_one('#rider-review-tab').get_text(strip=True) == 'Reviews (0)'
             event = markup.select_one('#rider-history tbody tr')
             assert [cell.get_text(strip=True) for cell in event.select('td')][1:5] == ['Applied', 'MO', '70', '73']
             with engine.begin() as conn:

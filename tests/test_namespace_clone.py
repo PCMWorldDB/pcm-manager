@@ -292,7 +292,7 @@ def test_packed_release_conversion_and_independent_next_release(clone_source, mo
     packed.unlink()  # The destination must no longer depend on source files.
     monkeypatch.setattr(routes, '_convert_release_sqlite_to_cdb', shutil.copy2)
     result = routes._build_review_sqlite_for_release(
-        destination, SimpleNamespace(id=23, version='V23'), 'next-release')
+        destination, SimpleNamespace(id=23, version='V23'), 'next-release', {})
     with sqlite3.connect(Path(get_namespace_path(destination.slug)) / result['relative_path']) as conn:
         assert conn.execute('SELECT payload FROM untouched').fetchone()[0] == b'\x00\x01\xff'
         assert conn.execute('SELECT charac_i_mountain FROM DYN_cyclist').fetchone()[0] == '70'

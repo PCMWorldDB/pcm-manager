@@ -1,0 +1,5 @@
+{% if object_type == 'rider' %}
+<input type="hidden" name="rider_ids" value="{{ targets|map(attribute=1)|join(',') }}">
+{% else %}
+<input type="hidden" name="race_targets" value="{% for kind, id in targets %}{{ kind }}:{{ id }}{% if not loop.last %},{% endif %}{% endfor %}">
+{% endif %}

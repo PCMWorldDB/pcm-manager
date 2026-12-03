@@ -182,12 +182,19 @@ def propose(conn, entity_type, entity_id, attribute, raw_value, actor_id, *, sta
     return change_id
 
 
-def review_queue(conn, entity_type):
+def pending_review_query(entity_type):
     changes = CDBChange.__table__
-    return conn.execute(select(changes).where(
+    return select(changes).where(
         changes.c.entity_type == entity_type, changes.c.source == 'attribute_editor',
         changes.c.status == 'pending', ~changes.c.attribute_name.startswith('stat_'),
-    ).order_by(changes.c.created_at, changes.c.id).limit(200)).mappings().all()
+    )
+
+
+def review_queue(conn, entity_type):
+    changes = CDBChange.__table__
+    return conn.execute(pending_review_query(entity_type).order_by(
+        changes.c.created_at, changes.c.id,
+    ).limit(200)).mappings().all()
 
 
 def history_events(conn, entity_type, applied_entity_id=None):
@@ -256,7 +263,7 @@ def decide(conn, entity_type, change_id, action, actor_id, *, authorize=None, im
         raise AttributeConflict('This proposal has already been reviewed.')
     if (action == 'approve' and not immediate and change['stat_list_id'] is not None
             and change['stat_list_id'] != stat_list_id):
-        raise AttributeConflict('Approve this change together with its Attribute List in the Bulk Editor.')
+        raise AttributeConflict('Approve this change together with its Attribute List in Data Manager.')
     if change['attribute_name'].startswith('stat_') or change['operation'] != 'update':
         raise PermissionError('This change belongs to a different workflow.')
     now = datetime.now(timezone.utc)

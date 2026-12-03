@@ -98,13 +98,8 @@ source-link match. The connection must address the selected isolated namespace.
 Parsing requires BeautifulSoup, installed via
 `beautifulsoup4` in the project requirements.
 
-The legacy namespace `rider.pcs_rider_path` column is no longer used or created.
-For existing namespaces, review and run
-[`drop_rider_pcs_rider_path_namespace.sql`](../../../migrations/drop_rider_pcs_rider_path_namespace.sql)
-manually against each namespace database, never main. Back up and export any
-legacy path values first, compare them with `pcs_slug`, pause writes, apply the
-script, then deploy/restart. It removes the obsolete field configuration entry
-and column, preserving `pcs_slug` and Activity Monitor's separate path field.
+Namespace rider matching uses `rider.pcs_slug`. Activity Monitor stores its own
+profile path separately.
 
 ## Activity Monitor profile parser
 
@@ -165,9 +160,8 @@ summary = store_race(params, payload, namespace_id=namespace.id)
 `params` contains `race_slug`, `season_year`, `race_url`, and `gender` (use
 `parse_race_url(source_url, year)` plus gender). The queue supplies its task
 group's namespace ID and commits the race and result writes atomically.
-No namespace CDB records are changed and no new schema changes are required.
-The existing `pcs_races` table must be provisioned as described in
-[pcs_races_main.md](../../../migrations/pcs_races_main.md).
+No namespace CDB records are changed. New installations create `pcs_races` during
+main database initialization.
 
 Race-page results upsert `PcsRaceResult` within the supplied namespace, using the
 canonical edition/result URL in its existing `race_name` field as the exact

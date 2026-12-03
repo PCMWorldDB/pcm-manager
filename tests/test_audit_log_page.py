@@ -125,7 +125,7 @@ def test_audit_resource_links_use_recorded_namespace(app, client, audit_user, mo
             with app.test_request_context():
                 from flask import url_for
                 release_url = url_for('web.releases', namespace_slug=slug, tab='overview', release_id=1)
-                list_url = url_for('web.stats_editor_list_detail', namespace_slug=slug, list_id=1)
+                list_url = url_for('web.data_manager_batch', namespace_slug=slug, list_id=1)
                 rider_url = url_for('web.rider_detail', namespace_slug=slug, rider_id=1)
             assert release_url.replace('&', '&amp;') in html
             assert list_url in html

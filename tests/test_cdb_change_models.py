@@ -1,5 +1,4 @@
-"""CDB history storage supports ORM initialization and the manual namespace SQL."""
-from pathlib import Path
+"""CDB history storage supports ORM initialization."""
 from uuid import uuid4
 
 import pytest
@@ -12,8 +11,7 @@ from webapp.models.ns.cdb import CDBChange, CDBChangeEvent, CDB_TABLES
 from webapp.models.ns.base import NamespaceBase, Release, get_table_by_name
 
 
-@pytest.mark.parametrize('manual_sql', [False, True])
-def test_cdb_history_storage(app, manual_sql):
+def test_cdb_history_storage(app):
     schema = 'cdb_history_' + uuid4().hex
     with app.app_context():
         engine = db.engines['main']
@@ -21,15 +19,8 @@ def test_cdb_history_storage(app, manual_sql):
             conn.execute(text(f'CREATE SCHEMA {schema}'))
         isolated = create_engine(engine.url, connect_args={'options': f'-csearch_path={schema}'})
         try:
-            Release.__table__.create(isolated)
-            if manual_sql:
-                sql = (Path(__file__).resolve().parents[1]
-                       / 'webapp/tools/cdb_change_history_namespace.sql').read_text()
-                with isolated.connect() as conn:
-                    conn.exec_driver_sql(sql)
-            else:
-                NamespaceBase.metadata.create_all(
-                    isolated, tables=[CDBChange.__table__, CDBChangeEvent.__table__])
+            NamespaceBase.metadata.create_all(
+                isolated, tables=[Release.__table__, CDBChange.__table__, CDBChangeEvent.__table__])
             assert get_table_by_name('cdb_changes') is CDBChange
             assert CDBChange not in CDB_TABLES
             assert CDBChangeEvent not in CDB_TABLES

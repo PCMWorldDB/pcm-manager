@@ -1,0 +1,8 @@
+{% for list_type, label in [('attribute', 'Edit Attributes'), ('stat', 'Edit Stats')] if list_type in batch_types %}
+<li><button class="dropdown-item" type="submit" form="rider-selection-form" name="list_type" value="{{ list_type }}"
+            formaction="{{ url_for('web.data_manager_group', group_id=group.id, action='batch') }}" disabled>{{ label }}</button></li>
+{% endfor %}
+{% for method in ['rider_data', 'pcs.get_rider_profile', 'firstcycling_only'] if method in methods %}
+<li><button class="dropdown-item" type="submit" form="rider-selection-form" name="method" value="{{ method }}"
+            formaction="{{ url_for('web.data_manager_group', group_id=group.id, action='fetch') }}" disabled>{{ methods[method] }}</button></li>
+{% endfor %}

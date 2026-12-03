@@ -87,27 +87,36 @@ After the bot is installed, go to **Admin > Integrations > Discord** for the tar
 
 Use the **Test** action in the Discord integration settings to confirm the bot can create a thread and post in the configured channel.
 
+## Data Manager
+
+Open **Data Manager** in the left menu. On **Riders**, use **Create New Group**
+or **Add to Group** to work with the selected riders. On **Races**, use
+**Add to Data Manager group** for the selected races. Each group belongs to one
+namespace and holds one record type. In a group, select records to fetch rider
+data or race results, or create a rider stat or attribute edit batch. Batch
+membership is fixed when the batch is created, and the existing review
+permissions apply. Use **External Calls** to follow execution. Expand a group
+to see individual calls and retry failures.
+**Mark Done** moves the group out of the Open view. Use the **Closed** status
+filter to find and reopen it.
+
+Fresh namespace schemas create the group, membership, and activity tables.
+Fresh main schemas create the queue's group linkage and request deduplication
+index. The linkage uses the namespace ID and the namespace-local group ID.
+
 ## External call queue
 
-Under **Riders → Bulk Tasks**, use **Groups** to view namespace task groups and
-filter by type. Use **Editor** to create a draft, select FC Rider or PCS Rider,
-and add or remove namespace riders. The rider selection actions also create
-drafts. **Queue group** validates the current rider links and submits the saved
-group. Only drafts can be edited. **Cancel** stops pending requests in draft,
-queued, or running rider groups. An HTTP request already in progress may finish
-and save its result, while the group retains its cancelled status.
-
-The existing group and task status columns store draft and cancelled states.
-This lifecycle change requires no database schema migration. Drafts are excluded
-from dispatch. Group row locks serialize membership edits, queueing, task claims,
-completion, and cancellation.
+Manage group runs from **Data Manager → External Calls**. Users with external
+call history access can find earlier standalone runs in the integrations
+administration pages. Existing drafts are excluded from dispatch. An HTTP
+request already in progress may finish while the run retains its cancelled status.
 
 `ExternalCallTaskGroup` and `ExternalCallTask` use the **main** database. A group
 may mix providers and optionally references a Namespace through `namespace_id`.
 Deleting a Namespace clears that reference and preserves the group and requests.
 Namespace context does not select a database for fetching or authorize access.
-Any future user-facing enqueue route must enforce Namespace permissions itself.
-No user-facing enqueue endpoint or bulk PCS UI is added in this foundation.
+User-facing enqueue routes enforce Namespace and method permissions before
+submitting requests.
 
 Tasks optionally retain `related_to_id` (integer) and `related_to_table` (up to
 100 characters). For a Namespace rider, use `related_to_table="rider"` and the
@@ -165,18 +174,27 @@ fresh disposable Redis 7 container on the isolated test network. Never point thi
 check at a development or production broker.
 
 Tasks use PostgreSQL row locks to prevent duplicate execution. A shared execution
-lock also prevents two group runners from overlapping. PCS uses a shared advisory lock and persisted
-state to allow one active request across all workers. Starts are spaced by at
+lock also prevents two group runners from overlapping. PCS requests and
+FirstCycling image downloads each use an advisory lock and persisted state to
+allow one active request per site across all workers. Starts are spaced by at
 least `PCS_REQUEST_DELAY_SECONDS` (Flask config, default 5, minimum 1 second).
-PCS 403/429/5xx responses impose a provider-wide cooldown of at least 60 seconds,
-honoring both forms of Retry-After even when the last attempt fails. FC requests
-have no spacing delay and use their own retry policy. PCS tasks make at most
-two attempts (one retry), while FC tasks make at most three attempts. PCS HTTP 200
+HTTP 403/429/5xx responses impose a cooldown on that site's public requests
+for at least 60 seconds, honoring both forms of Retry-After even when the last
+attempt fails. These tasks make at most two attempts. FirstCycling API tasks
+use their existing retry policy with at most three queue attempts. PCS HTTP 200
 responses are not fetched again when parsing or saving the results fails. These
 processing failures finish the task with an error. The group worker waits for
 retries while retaining ownership of its group. Interrupted group deliveries can
 resume through Celery redelivery;
 requests left `running` are marked failed for review rather than fetched again.
+
+Single and bulk **Fetch Data** groups include `firstcycling.get_rider_image`
+for namespaces with a valid database year. The worker downloads the public PNG
+and stores it at
+`FILESTORE_ROOT/photos/firstcycling/<year>/<fc_rider_id>.png`. The worker and web
+app share that filestore. The corresponding
+`/static/rider-images/<year>/<fc_rider_id>.png` URL is publicly cacheable for one
+day and supports conditional requests.
 
 `enqueue_group` defaults to `origin="manual"` and `priority="high"`. Future
 scheduled producers should pass `origin="scheduled"`, which defaults to low
@@ -234,10 +252,9 @@ The ownership token prevents a waiting active group from being dispatched again.
 
 Existing FC sync routes keep their original behavior through compatibility model
 aliases. The group `provider` column is nullable legacy audit metadata.
-Groups store a deduplicated `sync_types` list of `provider.endpoint` values
-derived from their tasks. Empty drafts retain their intended methods.
-`workflow_type` separately identifies workflows such as `rider_activity_check`
-and legacy FC bulk syncs; it does not control individual queue task execution.
+The group `workflow_type` identifies workflows such as `rider_activity_check`
+and legacy FC bulk syncs. Each task stores its own provider and endpoint for
+execution and call history.
 Fetch Rider Data and scheduled activity checks each create one mixed-provider group.
 Editing, queuing and cancellation require permission for every included method
 and the workflow, where applicable. Historical API logs have
@@ -346,17 +363,17 @@ fetch result and is editable through rider attribute approval. A changed
 slug clears the old identity evidence and override. FC Rider tasks refresh
 the shared FirstCycling profile linked by `first_cycling_id`.
 
-### Task group types: manual main schema update
+### Task group endpoint history
 
 After the existing external-call queue migrations, review
-[external_call_group_sync_types_main.sql](../migrations/external_call_group_sync_types_main.sql).
+[drop_external_call_group_sync_types_main.sql](../migrations/drop_external_call_group_sync_types_main.sql).
 Stop web, workers and Beat, back up and confirm **main**, then have an operator run:
 
 ```text
-psql -v ON_ERROR_STOP=1 -d <main-database> -f migrations/external_call_group_sync_types_main.sql
+psql -v ON_ERROR_STOP=1 -d <main-database> -f migrations/drop_external_call_group_sync_types_main.sql
 ```
 
-This migration requires an empty task-group table, renames `sync_type` to
-`workflow_type`, and adds the `sync_types` array and membership index.
-It includes no history backfill. Deploy matching code before restarting services.
-No Namespace schema changes are needed; scripts are never applied automatically.
+This migration drops the redundant `sync_types` array and its index. On older
+queue schemas, it renames `sync_type` to `workflow_type`. It preserves existing
+groups and their call history. Deploy matching code before restarting services.
+Apply the script only to **main**.

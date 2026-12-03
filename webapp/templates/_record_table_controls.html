@@ -1,0 +1,34 @@
+{% macro result_count(prefix, start, end, total) %}
+<span class="text-muted" id="{{ prefix }}-result-count" role="status">Showing <span id="{{ prefix }}-result-start">{{ start }}</span>–<span id="{{ prefix }}-result-end">{{ end }}</span> of <span id="{{ prefix }}-result-total">{{ total }}</span></span>
+{% endmacro %}
+
+{% macro page_size_control(options, page_size, form_id=none, show_label=false) %}
+{% if show_label %}<label for="per_page" class="small text-muted">Rows</label>{% endif %}
+<select id="per_page" name="per_page"{% if form_id %} form="{{ form_id }}"{% endif %} class="form-select form-select-sm record-page-size" aria-label="Rows per page">
+    {% for option in options %}
+    <option value="{{ option }}" {% if page_size == option %}selected{% endif %}>{{ 'All' if option == 'all' else option }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
+
+{% macro result_controls(count, page_size) %}
+<div class="d-flex align-items-center justify-content-end gap-3 flex-wrap ms-auto">
+    {{ count }}
+    {{ page_size }}
+</div>
+{% endmacro %}
+
+{% macro selection_controls(prefix, limit=none) %}
+<span class="small text-muted" role="status"><span id="{{ prefix }}-selection-count">0</span> selected{% if limit is not none %} · maximum {{ limit }}{% endif %}</span>
+<button class="btn btn-outline-secondary btn-sm" type="button" id="clear-{{ prefix }}-selection" disabled>Deselect all</button>
+{% endmacro %}
+
+{% macro paginated_results(prefix, total) %}
+{{ result_controls(result_count(prefix, 1 if total else 0, [total, 100]|min, total), page_size_control((25, 100, 200, 'all'), 100)) }}
+{% endmacro %}
+
+{% macro sort_header(label, sort_type='text', width=none) %}
+<th scope="col" data-sort-type="{{ sort_type }}" aria-sort="none"{% if width %} style="width: {{ width }};"{% endif %}>
+    <button type="button" class="btn btn-link p-0 text-reset fw-semibold text-decoration-none">{{ label }}</button>
+</th>
+{% endmacro %}

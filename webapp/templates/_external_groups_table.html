@@ -1,0 +1,73 @@
+<div class="table-responsive">
+    <table class="table table-sm table-hover align-middle external-groups-table">
+        <thead><tr>
+            <th scope="col">Group</th><th scope="col">Name</th><th scope="col">Workflow / Task type</th><th scope="col">Status</th>
+            <th scope="col">Requested</th><th scope="col">Succeeded</th><th scope="col">Failed</th>
+            <th scope="col">Origin</th><th scope="col">Created (UTC)</th>
+        </tr></thead>
+        {% for item in external_group_items %}
+        {% set run_tasks = tasks.get(item.id, []) %}
+        {% set can_control = is_open and item.workflow_type in methods %}
+        {% set can_retry = can_control and item.status in ('failed', 'partial') %}
+        {% set can_cancel = can_control and item.status in ('queued', 'running') %}
+        <tbody>
+            <tr>
+                <th scope="row" class="text-nowrap">
+                    #{{ item.id }}
+                    {% if run_tasks or can_retry or can_cancel %}
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1 external-group-toggle"
+                            aria-label="Toggle calls for group #{{ item.id }}"
+                            aria-expanded="false" aria-controls="external-calls-{{ item.id }}">({{ run_tasks|length }})</button>
+                    {% endif %}
+                </th>
+                <td>{{ item.message or '—' }}</td><td>{{ sync_type_display(item.workflow_type) or '—' }}</td>
+                <td>{{ item.status|replace('_', ' ')|capitalize }}</td>
+                {% for count in (item.requested_count, item.synced_count, item.failed_count) %}<td>{{ count if count is not none else '—' }}</td>{% endfor %}
+                <td>{{ item.origin|capitalize }}</td><td class="text-nowrap">{{ item.timestamp.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+            </tr>
+        </tbody>
+        {% if run_tasks or can_retry or can_cancel %}
+        <tbody id="external-calls-{{ item.id }}" class="external-call-rows" hidden>
+            {% for task in run_tasks %}
+            {% set target_kind = 'firstcycling_race' if task.related_to_table == 'firstcycling_races' else task.related_to_table %}
+            {% set record = history_records.get((target_kind, task.related_to_id)) %}
+            <tr>
+                <td class="text-end" aria-hidden="true">↳</td>
+                <th scope="row" class="fw-normal">
+                    {% if record %}{{ record.name }}
+                    {% elif target_kind and task.related_to_id is not none %}{{ target_kind|replace('_', ' ')|capitalize }} #{{ task.related_to_id }}
+                    {% else %}Call #{{ task.id }}{% endif %}
+                </th>
+                <td>{{ sync_type_display(task.sync_type) }}</td>
+                <td colspan="6">
+                    {{ task.status|replace('_', ' ')|capitalize }}
+                    {% if task.error_message %}<div class="small text-muted">{{ task.error_message }}</div>{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            <tr>
+                <td></td>
+                <td colspan="8">
+                    <div class="d-flex flex-wrap align-items-center gap-2 py-1">
+                        <span class="text-muted">Run by {{ actors.get(item.executed_by_id, 'Unknown user') }}</span>
+                        {% if can_retry or can_cancel %}
+                        <form method="post">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="run_id" value="{{ item.id }}">
+                            {% if can_retry %}
+                            <input type="hidden" name="method" value="{{ item.workflow_type }}">
+                            <input type="hidden" name="request_key" value="{{ retry_keys[item.id] }}">
+                            <button class="btn btn-success btn-sm" name="action" value="retry">Retry failed requests</button>
+                            {% else %}
+                            <button class="btn btn-outline-secondary btn-sm" name="action" value="cancel_run">Cancel pending requests</button>
+                            {% endif %}
+                        </form>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+        {% endif %}
+        {% endfor %}
+    </table>
+</div>

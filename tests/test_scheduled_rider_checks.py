@@ -3,7 +3,7 @@ import json
 import os
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import uuid4
-from urllib.parse import parse_qs, urlsplit
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from bs4 import BeautifulSoup
@@ -17,8 +17,8 @@ from webapp.extensions import db
 from webapp.integrations.rider_checks import ACTIVITY_CHECK, IDENTITY_CHECK
 from webapp.integrations.cdb import attribute_changes, field_configuration
 from webapp.models import (
-    Action, ExternalCallTask, ExternalCallTaskGroup, ScheduledJob, Namespace,
-    PcsRider, PcsRiderResult, Resource, Role, RolePermission, User,
+    AuditLog, ExternalCallTask, ExternalCallTaskGroup, ScheduledJob, Namespace,
+    PcsRider, PcsRiderResult, Role, User,
 )
 from webapp.models.main.firstcycling import FirstCyclingRace, FirstCyclingRaceResult, FirstCyclingRider
 from webapp.models.ns.cdb import Rider
@@ -39,7 +39,8 @@ def namespaces(app, monkeypatch):
                 url = base.set(database=name)
                 create_database(url)
                 engine = create_engine(url)
-                namespace = Namespace(name=name, slug=name, database_name=name)
+                namespace = Namespace(name=name, slug=name, database_name=name,
+                                      database_year=2025 if suffix == 'a' else 2026)
                 db.session.add(namespace)
                 resources.append((namespace, engine, suffix))
                 NamespaceBase.metadata.create_all(engine)
@@ -123,7 +124,6 @@ def test_scheduled_identity_selects_bounded_unknown_riders(namespaces, monkeypat
     assert rows[2][1].request_url == 'https://www.procyclingstats.com/rider/b-rider-3/road'
     assert rows[2][0].id == rows[3][0].id
     assert rows[2][0].workflow_type == ACTIVITY_CHECK
-    assert rows[2][0].sync_types == ['firstcycling.get_rider_profile', 'pcs.get_rider_profile']
     assert all(job.last_run_on == NOW.date() for job in jobs)
 
 
@@ -368,147 +368,6 @@ def test_manual_pcs_completion_links_the_unique_slug_in_its_namespace(namespaces
         assert conn.execute(text('SELECT pcs_identity_status FROM rider WHERE id=1')).scalar_one() == 'unknown'
 
 
-def test_rider_bulk_tasks_permissions_history_and_namespace(app, namespaces, client, monkeypatch):
-    (first, first_engine), (second, second_engine) = namespaces
-    path = f'/n/{second.slug}/riders/bulk-tasks'
-    read_role = Role(name=uuid4().hex, display_name='Rider task reader')
-    run_role = Role(name=uuid4().hex, display_name='Rider task runner')
-    db.session.add_all([read_role, run_role])
-    for role, resource, action in (
-        (read_role, 'teams', 'read'),
-        (read_role, 'stats', 'read'),
-        (read_role, 'integrations-external-calls', 'read'),
-        (run_role, 'integrations-external-calls', 'download'),
-        (run_role, 'integrations-firstcycling', 'download'),
-    ):
-        resource_row = Resource.query.filter_by(name=resource).one()
-        action_row = Action.query.filter_by(name=action).one()
-        role.permissions.append(RolePermission(resource=resource_row, action=action_row))
-    viewer_role = Role.query.filter_by(name='viewer').one()
-    reader = User(username=uuid4().hex, is_active=True, roles=[read_role])
-    runner = User(username=uuid4().hex, is_active=True, roles=[read_role, run_role])
-    viewer = User(username=uuid4().hex, is_active=True, roles=[viewer_role])
-    pcs = ExternalCallTaskGroup(namespace=second, provider='pcs', sync_types=['pcs.get_rider_profile'], status='running')
-    fc = ExternalCallTaskGroup(namespace=second, provider='firstcycling', sync_types=['firstcycling.get_rider_profile'], status='success')
-    other = ExternalCallTaskGroup(namespace=first, provider='pcs', sync_types=['pcs.get_rider_profile'])
-    unrelated = ExternalCallTaskGroup(namespace=second, provider='firstcycling', workflow_type='fc_race_results')
-    global_pcs = ExternalCallTaskGroup(provider='pcs', sync_types=['pcs.get_rider_profile'])
-    db.session.add_all([reader, runner, viewer, pcs, fc, other, unrelated, global_pcs])
-    db.session.commit()
-    with second_engine.begin() as conn:
-        conn.execute(text('UPDATE rider SET first_cycling_id=991002 WHERE id=2'))
-        conn.execute(text('UPDATE rider SET is_deleted=TRUE WHERE id=7'))
-    submitted = []
-    monkeypatch.setattr(worker, 'submit_external_group', submitted.append)
-    monkeypatch.setattr(routes, 'submit_external_group', submitted.append)
-
-    def request(url=path, **kwargs):
-        with app.app_context():
-            return client.open(url, **kwargs)
-
-    def login(user):
-        with client.session_transaction() as session:
-            session['_user_id'] = str(user.id)
-            session['_fresh'] = True
-
-    def create_and_queue(data):
-        response = request(method='POST', data=data)
-        assert response.status_code == 302
-        group_id = int(parse_qs(urlsplit(response.location).query)['group_id'][0])
-        group = db.session.get(ExternalCallTaskGroup, group_id)
-        assert group.status == 'draft'
-        assert request(method='POST', data={'action': 'queue', 'group_id': group_id}).status_code == 302
-        return group
-
-    try:
-        form = {'sync_types': ['pcs.get_rider_profile'], 'rider_ids': '1, 2\n1'}
-        assert request().status_code == 302
-        login(viewer)
-        assert request().status_code == 403
-        assert request(method='POST', data=form).status_code == 403
-        login(reader)
-        response = request()
-        assert response.status_code == 200 and response.cache_control.no_store
-        markup = BeautifulSoup(response.data, 'html.parser')
-        tabs = markup.select('nav[aria-label="Riders sections"] a')
-        assert [tab.get_text(strip=True) for tab in tabs][-2:] == ['Bulk Editor', 'Bulk Tasks']
-        assert tabs[-1]['aria-current'] == 'page'
-        assert markup.select_one('#bulk-task-type') is None
-        links = markup.select('tbody th a')
-        assert {link.get_text(strip=True) for link in links} == {f'#{pcs.id}', f'#{fc.id}', f'#{unrelated.id}'}
-        filtered = BeautifulSoup(request(f'{path}?sync_type=pcs.get_rider_profile').data, 'html.parser')
-        assert [link.get_text(strip=True) for link in filtered.select('tbody th a')] == [f'#{pcs.id}']
-        assert request(links[0]['href']).status_code == 200
-        assert request(method='POST', data=form).status_code == 403
-        assert request(method='POST', data={**form, 'workflow_type': IDENTITY_CHECK}).status_code == 403
-
-        login(runner)
-        assert request('/n/missing/riders/bulk-tasks').status_code == 404
-        assert request(method='POST', data={**form, 'sync_types': ['fc_race_results']}).status_code == 400
-        assert request(method='POST', data={**form, 'rider_ids': '1,7'}).status_code == 302
-        activity_form = {**form, 'workflow_type': ACTIVITY_CHECK}
-        assert request(method='POST', data=activity_form).status_code == 403
-        with monkeypatch.context() as patch:
-            patch.setattr(Namespace, 'build_connection_string', lambda self: first_engine.url)
-            assert request(method='POST', data=form).status_code == 302
-        assert not submitted
-
-        create_and_queue(form)
-        create_and_queue({**form, 'sync_types': ['firstcycling.get_rider_profile'], 'rider_ids': '2'})
-        assert len(submitted) == 2
-        groups = [db.session.get(ExternalCallTaskGroup, group_id) for group_id in submitted]
-        assert [(group.namespace_id, group.executed_by_id, group.sync_types, group.requested_count)
-                for group in groups] == [(second.id, runner.id, ['pcs.get_rider_profile'], 2), (second.id, runner.id, ['firstcycling.get_rider_profile'], 1)]
-        tasks = ExternalCallTask.query.filter_by(task_group_id=groups[0].id).order_by(ExternalCallTask.id).all()
-        assert [(task.related_to_table, task.related_to_id, task.request_url.rsplit('/', 2)[1]) for task in tasks] == [
-            ('rider', 1, 'b-rider-1'), ('rider', 2, 'b-rider-2'),
-        ]
-        task = ExternalCallTask.query.filter_by(task_group_id=groups[1].id).one()
-        assert json.loads(task.request_params_json) == {'rider_id': 991002}
-
-        create_and_queue({**form, 'workflow_type': IDENTITY_CHECK})
-        identity = db.session.get(ExternalCallTaskGroup, submitted[-1])
-        assert (identity.namespace_id, identity.workflow_type, identity.requested_count) == (
-            second.id, IDENTITY_CHECK, 2,
-        )
-
-        read_role.permissions.append(RolePermission(
-            resource=Resource.query.filter_by(name='activity-monitor').one(),
-            action=Action.query.filter_by(name='read').one(),
-        ))
-        second.database_year = 2026
-        db.session.commit()
-        riders_path = f'/n/{second.slug}/riders'
-        request(riders_path, method='POST', data={'action': 'set_view', 'view': 'activity'})
-        markup = BeautifulSoup(request(riders_path).data, 'html.parser')
-        assert markup.select_one('.dropdown-menu button[value="run_data_sync"]')['formaction'] == path
-        assert not markup.select_one('button[value="rider_activity_check"]')
-        assert not markup.select_one('button[value="rider_identity_check"]')
-        with second_engine.begin() as conn:
-            conn.execute(text('UPDATE rider SET first_cycling_id=NULL WHERE id=1'))
-        assert request(method='POST', data=activity_form).status_code == 302
-        assert len(submitted) == 3
-        with second_engine.begin() as conn:
-            conn.execute(text('UPDATE rider SET first_cycling_id=991001 WHERE id=1'))
-        create_and_queue(activity_form)
-        assert len(submitted) == 4
-        activity = db.session.get(ExternalCallTaskGroup, submitted[-1])
-        assert (activity.namespace_id, activity.workflow_type, activity.requested_count) == (
-            second.id, ACTIVITY_CHECK, 4,
-        )
-        tasks = ExternalCallTask.query.filter_by(task_group_id=activity.id).all()
-        assert {(task.provider, task.related_to_id) for task in tasks} == {
-            ('pcs', 1), ('firstcycling', 1), ('pcs', 2), ('firstcycling', 2),
-        }
-    finally:
-        ExternalCallTaskGroup.query.filter_by(id=global_pcs.id).delete()
-        for user in (viewer, reader, runner):
-            db.session.delete(user)
-        db.session.delete(read_role)
-        db.session.delete(run_role)
-        db.session.commit()
-
-
 def test_rider_page_queues_only_one_pcs_task_in_selected_namespace(app, namespaces, client, monkeypatch):
     (first, _), (second, engine) = namespaces
     profile_url = f'/n/{second.slug}/riders/1'
@@ -548,7 +407,7 @@ def test_rider_page_queues_only_one_pcs_task_in_selected_namespace(app, namespac
         assert page.status_code == 200
         markup = BeautifulSoup(page.data, 'html.parser')
         assert not markup.select('#rider-identity form[action$="/check-identity"]')
-        assert not markup.select('#rider-data-actions form')  # No FC link for a combined fetch.
+        assert not markup.select('#rider-data-actions button[value="rider_data"]')
         assert not BeautifulSoup(request(f'/n/{second.slug}/riders/2').data, 'html.parser').select(
             '#rider-identity button[aria-label="Check PCS identity"]')
         assert request(f'/n/{second.slug}/riders/2/check-identity', method='POST').status_code == 302
@@ -560,8 +419,8 @@ def test_rider_page_queues_only_one_pcs_task_in_selected_namespace(app, namespac
         assert response.location == profile_url
         group = ExternalCallTaskGroup.query.filter_by(executed_by_id=admin.id).one()
         assert submitted == [group.id]
-        assert (group.namespace_id, group.provider, group.sync_types, group.origin, group.requested_count) == (
-            second.id, 'pcs', ['pcs.get_rider_profile'], 'manual', 1,
+        assert (group.namespace_id, group.provider, group.origin, group.requested_count) == (
+            second.id, 'pcs', 'manual', 1,
         )
         task = ExternalCallTask.query.filter_by(task_group_id=group.id).one()
         assert (task.provider, task.endpoint, task.related_to_table, task.related_to_id) == (
@@ -600,17 +459,54 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
         with client.session_transaction() as session:
             session['_user_id'] = str(user.id)
             session['_fresh'] = True
-        for permission in ('_can_check_rider_identity', '_can_run_firstcycling_integrations'):
+        for permission, denied_method, allowed_method in (
+            ('_can_check_rider_identity', 'pcs.get_rider_profile', 'firstcycling_only'),
+            ('_can_run_firstcycling_integrations', 'firstcycling_only', 'pcs.get_rider_profile'),
+        ):
             with monkeypatch.context() as patch:
                 patch.setattr(routes, permission, lambda: False)
                 assert request(fetch_url, method='POST').status_code == 403
-                assert not BeautifulSoup(request(profile_url).data, 'html.parser').select('#rider-data-actions form')
+                assert request(fetch_url, method='POST', data={'method': denied_method}).status_code == 403
+                markup = BeautifulSoup(request(profile_url).data, 'html.parser')
+                assert [button['value'] for button in markup.select('#rider-data-actions button[name="method"]')] == [
+                    allowed_method,
+                ]
+        assert request(fetch_url, method='POST', data={'method': 'unknown'}).status_code == 400
         markup = BeautifulSoup(request(profile_url).data, 'html.parser')
-        buttons = markup.select('#rider-data-actions button')
-        assert [button.get_text(strip=True) for button in buttons] == ['Fetch Data', '']
-        assert buttons[1]['data-bs-target'] == '#rider-debug-modal'
-        assert buttons[0].find_parent('form')['action'] == fetch_url
+        actions = markup.select_one('#rider-header #rider-data-actions')
+        assert actions.select_one('button[data-bs-toggle="dropdown"]').get_text(strip=True) == 'Actions >'
+        assert [button.get_text(strip=True) for button in actions.select('.dropdown-menu button')] == [
+            'Add to Data Manager Group', 'Fetch > All', 'Fetch > FirstCycling', 'Fetch > PCS',
+        ]
+        assert actions.select_one('[data-bs-target="#rider-debug-modal"]')
+        assert {button['formaction'] for button in actions.select('button[name="method"]')} == {fetch_url}
         assert not markup.select('#rider-identity form[action$="/check-identity"]')
+        list_url = f'/n/{second.slug}/riders'
+        roster = BeautifulSoup(request(list_url).data, 'html.parser')
+        assert roster.select_one('table.rider-search-table th:nth-child(2)').get_text(strip=True) == 'Actions'
+        assert roster.select_one('#rider-table-title') is None
+        toolbar = roster.select_one('#rider-table-toolbar')
+        anchored_controls = toolbar.find_parent(class_='record-table-toolbar')
+        selection = anchored_controls.find_parent('form', id='rider-selection-form')
+        result_count = anchored_controls.select_one('#rider-result-count')
+        assert selection.select_one('.riders-table')
+        assert result_count.parent.select_one('#per_page')['form'] == 'riders-filters-form'
+        assert not toolbar.select_one('#per_page')
+        assert result_count.parent.parent.select_one('#rider-selection-count')
+        assert result_count.parent.parent.select_one('#clear-rider-selection')
+        assert toolbar.select_one('#rider-view-switcher #rider-view')
+        assert toolbar.select_one('.dropdown button[data-bs-toggle="dropdown"]')
+        assert not toolbar.select_one('#rider-snapshot-updated')
+        assert toolbar.select_one('#refresh-riders')
+        row = roster.select_one(f'.rider-row-actions:has(button[formaction="{fetch_url}"])')
+        assert 'rider-selection-cell' in row.find_previous_sibling('td')['class']
+        assert row.select_one('button[data-bs-toggle="dropdown"]').get_text(strip=True) == '>'
+        add = row.select_one('button[name="rider_ids"]')
+        picker_form = roster.select_one(f'form[id="{add["form"]}"]')
+        picker = request(picker_form['action'], method='POST',
+                         data={'action': picker_form.select_one('[name="action"]')['value'], 'rider_ids': add['value']})
+        assert picker.status_code == 200
+        assert BeautifulSoup(picker.data, 'html.parser').select_one('input[name="rider_ids"]')['value'] == '1'
         with monkeypatch.context() as patch:
             patch.setattr(Namespace, 'build_connection_string', lambda self: first_engine.url)
             assert request(fetch_url, method='POST').status_code == 404
@@ -618,7 +514,10 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
             conn.execute(text('UPDATE rider SET first_cycling_id=NULL WHERE id=1'))
             conn.execute(text('UPDATE rider SET is_deleted=TRUE WHERE id=3'))
         assert request(fetch_url, method='POST').status_code == 302
-        assert not BeautifulSoup(request(profile_url).data, 'html.parser').select('#rider-data-actions form')
+        markup = BeautifulSoup(request(profile_url).data, 'html.parser')
+        assert [button['value'] for button in markup.select('#rider-data-actions button[name="method"]')] == [
+            'pcs.get_rider_profile',
+        ]
         assert request(f'/n/{second.slug}/riders/3/fetch-data', method='POST').status_code == 404
         assert request(f'/n/{second.slug}/riders/999/fetch-data', method='POST').status_code == 404
         assert request('/n/missing/riders/1/fetch-data', method='POST').status_code == 404
@@ -629,14 +528,101 @@ def test_rider_page_fetches_both_providers_in_selected_namespace(app, namespaces
         assert response.status_code == 302 and response.location == profile_url
         group = ExternalCallTaskGroup.query.filter_by(executed_by_id=user.id).one()
         assert submitted == [group.id]
-        assert (group.namespace_id, group.requested_count, group.workflow_type) == (second.id, 2, None)
-        assert group.sync_types == ['firstcycling.get_rider_profile', 'pcs.get_rider_profile']
+        assert (group.namespace_id, group.requested_count, group.workflow_type) == (second.id, 3, None)
         tasks = ExternalCallTask.query.filter_by(task_group_id=group.id).order_by(ExternalCallTask.id).all()
-        assert [(task.provider, task.related_to_table, task.related_to_id) for task in tasks] == [
-            ('pcs', 'rider', 1), ('firstcycling', 'rider', 1),
+        assert [(task.sync_type, task.related_to_table, task.related_to_id) for task in tasks] == [
+            ('pcs.get_rider_profile', 'rider', 1), ('firstcycling.get_rider_profile', 'rider', 1),
+            ('firstcycling.get_rider_image', 'rider', 1),
         ]
         assert json.loads(tasks[0].request_params_json) == {'rider_slug': 'b-rider-1'}
         assert json.loads(tasks[1].request_params_json) == {'rider_id': 991001}
+        assert json.loads(tasks[2].request_params_json) == {'rider_id': 991001, 'season_year': 2026}
+        assert tasks[2].request_url == 'https://firstcycling.com/img/rider/2026/991001.png'
+        for method, sync_types in (
+            ('firstcycling_only', ['firstcycling.get_rider_profile', 'firstcycling.get_rider_image']),
+            ('pcs.get_rider_profile', ['pcs.get_rider_profile']),
+        ):
+            response = request(fetch_url, method='POST', data={'method': method, 'return_to': 'riders'})
+            assert response.status_code == 302 and response.location == list_url
+            new_group = db.session.get(ExternalCallTaskGroup, submitted[-1])
+            assert new_group.namespace_id == second.id
+            new_tasks = ExternalCallTask.query.filter_by(task_group_id=new_group.id).order_by(ExternalCallTask.id).all()
+            assert [task.sync_type for task in new_tasks] == sync_types
+            assert {task.related_to_id for task in new_tasks} == {1}
+    finally:
+        db.session.rollback()
+        db.session.delete(user)
+        db.session.commit()
+
+
+def test_rider_header_shows_stored_photo_for_selected_namespace_year(app, namespaces, client, tmp_path, monkeypatch):
+    (first, _), (second, _) = namespaces
+    user = User(username=uuid4().hex, is_active=True, roles=[Role.query.filter_by(name='admin').one()])
+    db.session.add(user)
+    db.session.commit()
+    monkeypatch.setitem(app.config, 'FILESTORE_ROOT', str(tmp_path))
+    photo = tmp_path / 'photos/firstcycling/2026/990001.png'
+    photo.parent.mkdir(parents=True)
+    photo.touch()
+
+    try:
+        with client.session_transaction() as session:
+            session['_user_id'] = str(user.id)
+            session['_fresh'] = True
+
+        def header_for(namespace, rider_id):
+            with app.app_context():
+                response = client.get(f'/n/{namespace.slug}/riders/{rider_id}')
+            assert response.status_code == 200
+            return BeautifulSoup(response.data, 'html.parser').select_one('#rider-header')
+
+        header = header_for(second, 1)
+        portrait = header.select_one('img.rider-portrait')
+        identity = portrait.find_next_sibling('div')
+        assert portrait['src'] == '/static/rider-images/2026/990001.png'
+        assert identity.select_one('#rider-name-title')
+        assert identity.select_one('#rider-identifiers')
+        assert header_for(first, 1).find('img') is None
+        assert header_for(second, 2).find('img') is None
+    finally:
+        db.session.delete(user)
+        db.session.commit()
+
+
+def test_data_manager_fetch_all_queues_images_and_can_cancel_the_run(app, namespaces, client, monkeypatch):
+    (first, _), (second, _) = namespaces
+    user = User(username=uuid4().hex, is_active=True, roles=[Role.query.filter_by(name='admin').one()])
+    db.session.add(user)
+    db.session.commit()
+    submitted = []
+    monkeypatch.setattr(routes, 'submit_external_group', submitted.append)
+    path = f'/n/{second.slug}/data-manager'
+
+    try:
+        with client.session_transaction() as session:
+            session['_user_id'] = str(user.id)
+            session['_fresh'] = True
+        with app.app_context():
+            group_path = client.post(path, data={'action': 'create', 'object_type': 'rider',
+                                                 'name': 'Photo refresh', 'rider_ids': '1,2,1'}).location
+            response = client.post(group_path, data={'action': 'fetch', 'method': 'rider_data',
+                                                     'rider_ids': '1,2,1', 'request_key': uuid4().hex,
+                                                     'namespace_id': first.id})
+        assert response.status_code == 302
+        group = ExternalCallTaskGroup.query.filter_by(executed_by_id=user.id).one()
+        assert submitted == [group.id]
+        assert (group.namespace_id, group.requested_count) == (second.id, 6)
+        assert group.data_manager_group_id == int(group_path.rsplit('/', 1)[-1])
+        images = ExternalCallTask.query.filter_by(task_group_id=group.id, endpoint='get_rider_image')
+        assert [(task.related_to_id, task.request_url) for task in images.order_by(ExternalCallTask.id)] == [
+            (1, 'https://firstcycling.com/img/rider/2026/990001.png'),
+            (2, 'https://firstcycling.com/img/rider/2026/990002.png'),
+        ]
+        with app.app_context():
+            response = client.post(group_path, data={'action': 'cancel_run', 'run_id': group.id})
+        assert response.status_code == 302
+        db.session.refresh(group)
+        assert group.status == 'cancelled'
     finally:
         db.session.rollback()
         db.session.delete(user)
@@ -651,140 +637,420 @@ def test_mixed_group_requires_every_method_permission(app, namespaces, client, m
         Role.query.filter_by(name='integrations_manager').one(),
     ])
     db.session.add(user)
-    db.session.flush()
-    group = worker.enqueue_group([
-        dict(provider=provider, endpoint='get_rider_profile', params=params,
-             related_to_table='rider', related_to_id=1)
-        for provider, params in [('pcs', {'rider_slug': 'b-rider-1'}),
-                                 ('firstcycling', {'rider_id': 991001})]
-    ], namespace_id=namespace.id, executed_by_id=user.id, draft=True)
     db.session.commit()
-    group_id = group.id
-    path = f'/n/{namespace.slug}/riders/bulk-tasks'
+    path = f'/n/{namespace.slug}/data-manager'
     with client.session_transaction() as session:
         session['_user_id'] = str(user.id)
         session['_fresh'] = True
     permission = '_can_check_rider_identity' if denied_provider == 'pcs' else '_can_run_firstcycling_integrations'
-    monkeypatch.setattr(routes, permission, lambda: False)
-    allowed_type = 'firstcycling.get_rider_profile' if denied_provider == 'pcs' else 'pcs.get_rider_profile'
-    monkeypatch.setattr(routes, 'submit_external_group', lambda *args: pytest.fail('Denied group was submitted'))
+    submitted = []
+    monkeypatch.setattr(routes, 'submit_external_group', submitted.append)
     try:
         with app.app_context():
-            page = BeautifulSoup(client.get(f'{path}?tab=editor&group_id={group_id}').data, 'html.parser')
-            assert not page.select('button[value="queue"], button[value="cancel"], #task-group-form')
-            for action in ('save', 'add', 'remove', 'queue', 'cancel'):
-                response = client.post(path, data={
-                    'action': action, 'group_id': group_id, 'sync_types': [allowed_type],
-                    'rider_ids': '2', 'rider_id': 1,
-                })
-                assert response.status_code == 403
-            assert client.post(path, data={
-                'action': 'create', 'sync_types': ['pcs.get_rider_profile', 'firstcycling.get_rider_profile'],
-                'rider_ids': '1',
-            }).status_code == 403
+            group_path = client.post(path, data={'action': 'create', 'object_type': 'rider',
+                                                 'name': 'Mixed run', 'rider_ids': '1'}).location
+            fetch = {'action': 'fetch', 'method': 'rider_data', 'rider_ids': '1', 'request_key': uuid4().hex}
+            assert client.post(group_path, data=fetch).status_code == 302
+            assert len(submitted) == 1
+            monkeypatch.setattr(routes, permission, lambda: False)
+            page = BeautifulSoup(client.get(group_path).data, 'html.parser')
+            assert not page.select('button[value="rider_data"], button[value="cancel_run"]')
+            assert client.post(group_path, data={**fetch, 'request_key': uuid4().hex}).status_code == 403
+            assert client.post(group_path, data={'action': 'cancel_run', 'run_id': submitted[0]}).status_code == 403
         db.session.expire_all()
-        assert group.status == 'draft' and group.requested_count == 2
-        assert group.sync_types == ['firstcycling.get_rider_profile', 'pcs.get_rider_profile']
-        assert ExternalCallTask.query.filter_by(task_group_id=group_id).count() == 2
+        assert len(submitted) == 1
+        group = db.session.get(ExternalCallTaskGroup, submitted[0])
+        assert group.status == 'queued' and group.requested_count == 3
+        assert ExternalCallTask.query.filter_by(task_group_id=group.id).count() == 3
     finally:
         db.session.delete(user)
         db.session.commit()
 
 
-def test_bulk_task_draft_editor_and_queue_are_namespace_scoped(app, namespaces, client, monkeypatch):
-    from concurrent.futures import ThreadPoolExecutor
-
-    (first, _), (namespace, engine) = namespaces
-    path = f'/n/{namespace.slug}/riders/bulk-tasks'
-    user = User(username=uuid4().hex, is_active=True, roles=[
-        Role.query.filter_by(name='viewer').one(),
-        Role.query.filter_by(name='integrations_manager').one(),
-    ])
+def test_retired_bulk_tasks_routes_preserve_external_call_history(app, namespaces, client):
+    (first, _), (second, _) = namespaces
+    user = User(username=uuid4().hex, is_active=True, roles=[Role.query.filter_by(name='admin').one()])
     db.session.add(user)
     db.session.commit()
-    user_id = user.id
+    task = enqueue(first, 1, status='success')
+    group_id = task.task_group_id
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+    try:
+        with app.app_context():
+            for path in ('/riders/bulk-tasks', f'/n/{first.slug}/riders/bulk-tasks'):
+                assert client.get(path + '?tab=groups').status_code == 404
+                assert client.get(path + f'?tab=editor&group_id={group_id}').status_code == 404
+                assert client.post(path, data={'action': 'cancel', 'group_id': group_id}).status_code == 404
+            admin_path = f'/admin/integrations/task-groups/{group_id}'
+            assert client.get(f'/n/{first.slug}{admin_path}').status_code == 200
+            assert client.get(f'/n/{second.slug}{admin_path}').status_code == 404
+            assert b'/riders/bulk-tasks' not in client.get(f'/n/{first.slug}/data-manager').data
+        db.session.refresh(task)
+        assert task.status == 'success'
+    finally:
+        db.session.rollback()
+        db.session.delete(user)
+        db.session.commit()
+
+
+def test_riders_actions_create_or_add_to_open_rider_groups(app, namespaces, client):
+    (first, engine), (second, _) = namespaces
+    user = User(username=uuid4().hex, is_active=True, roles=[Role.query.filter_by(name='stat_editor').one()])
+    db.session.add(user)
+    db.session.commit()
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+    index = f'/n/{first.slug}/data-manager'
+
+    def request(url, data=None):
+        with app.app_context():
+            return client.get(url) if data is None else client.post(url, data=data)
+
+    try:
+        page = BeautifulSoup(request(f'/n/{first.slug}/riders').data, 'html.parser')
+        identity = BeautifulSoup(request(f'/n/{first.slug}/review?object=rider&tab=identity').data, 'html.parser')
+        for markup in (page, identity):
+            assert [item.get_text(strip=True) for item in markup.select(
+                '.dropdown-menu button[form="rider-selection-form"]'
+            )] == ['Create New Group', 'Add to Group']
+        create, add = page.select('.dropdown-menu button[form="rider-selection-form"]')
+
+        def choose(button, ids):
+            return BeautifulSoup(request(button['formaction'], {button['name']: button['value'],
+                                                              'rider_ids': ids}).data, 'html.parser')
+
+        existing = choose(add, '1')
+        assert 'There are no open rider groups' in existing.get_text()
+        assert not existing.select('#new-data-group, #existing-data-group')
+        new = choose(create, '1,1')
+        form = new.select_one('#new-data-group form')
+        assert form.select_one('input[name="rider_ids"]')['value'] == '1'
+        assert not new.select('#existing-data-group')
+        open_group = request(form['action'], dict(action='create', object_type='rider',
+                                                  name='Open riders', rider_ids='1')).location
+        finished = request(index, dict(action='create', object_type='rider', name='Finished riders')).location
+        assert request(finished, {'action': 'done'}).status_code == 302
+        race_group = request(index, dict(action='create', object_type='race', name='Open races')).location
+        request(f'/n/{second.slug}/data-manager', dict(action='create', object_type='rider', name='Other namespace'))
+        default_page = BeautifulSoup(request(index).data, 'html.parser')
+        filters = default_page.select_one('.panel-card #group-filters-form')
+        assert filters['method'] == 'get' and filters['action'] == index
+        assert [(option['value'], option.get_text(strip=True)) for option in filters.select('#group-status-filter option')] == [
+            ('open', 'Open'), ('done', 'Closed'),
+        ]
+        assert filters.select_one('#group-status-filter option[selected]')['value'] == 'open'
+        assert not default_page.select('nav[aria-label="Group status"]')
+        closed = BeautifulSoup(request(index + '?status=done&object_type=rider').data, 'html.parser')
+        assert closed.select_one('#group-status-filter option[selected]')['value'] == 'done'
+        assert closed.select_one('#group-filter option[selected]')['value'] == 'rider'
+        assert [link.get_text(strip=True) for link in closed.select('tbody th a')] == ['Finished riders']
+        assert b'No closed groups.' in request(index + '?status=done&object_type=race').data
+        existing = choose(add, '1,2')
+        assert not existing.select('#new-data-group')
+        assert not existing.select('#group-filters-form')
+        groups = existing.select('#existing-data-group option')
+        assert [option.get_text(strip=True) for option in groups] == ['Open riders (1)']
+        form = existing.select_one('#existing-data-group').find_parent('form')
+        payload = {item['name']: item['value'] for item in form.select('input[name]:not([name="csrf_token"])')}
+        assert request(form['action'], {**payload, 'group_id': finished.rsplit('/', 1)[-1]}).status_code == 409
+        assert request(form['action'], {**payload, 'group_id': race_group.rsplit('/', 1)[-1]}).status_code == 404
+        assert request(form['action'], {**payload, 'group_id': groups[0]['value']}).location == open_group
+        with engine.connect() as conn:
+            assert conn.execute(text('SELECT target_id FROM data_manager_group_item ORDER BY target_id')).scalars().all() == [1, 2]
+            assert conn.scalar(text('SELECT COUNT(*) FROM rider_list')) == 0
+        assert not ExternalCallTaskGroup.query.filter_by(namespace_id=first.id).first()
+    finally:
+        db.session.rollback()
+        db.session.delete(user)
+        db.session.commit()
+
+
+def test_data_manager_preserves_membership_across_fetches_and_namespaces(app, namespaces, client, monkeypatch):
+    (first, first_engine), (second, second_engine) = namespaces
+    approver_role = Role.query.filter_by(name='stat_editor_approver').one()
+    user = User(username=uuid4().hex, is_active=True, roles=[
+        Role.query.filter_by(name=name).one()
+        for name in ('stat_editor', 'integrations_manager', 'database_editor')
+    ])
+    reviewer = User(username=uuid4().hex, is_active=True, roles=[approver_role])
+    db.session.add_all([user, reviewer])
+    db.session.commit()
     submitted = []
     monkeypatch.setattr(routes, 'submit_external_group', submitted.append)
-    with client.session_transaction() as session:
-        session['_user_id'] = str(user_id)
-        session['_fresh'] = True
+    first_path = f'/n/{first.slug}/data-manager'
+    second_path = f'/n/{second.slug}/data-manager'
 
-    def request(url=path, **kwargs):
+    def request(path, data=None):
         with app.app_context():
-            response = client.open(url, **kwargs)
+            response = client.get(path) if data is None else client.post(path, data=data)
         db.session.expire_all()
         return response
 
-    def post(action, **data):
-        return request(method='POST', data={'action': action, 'group_id': group_id, **data})
+    def login(account):
+        with client.session_transaction() as session:
+            session['_user_id'] = str(account.id)
+            session['_fresh'] = True
 
     try:
-        response = request(method='POST', data={'action': 'create', 'sync_types': ['pcs.get_rider_profile'], 'name': 'My draft'})
-        group_id = int(parse_qs(urlsplit(response.location).query)['group_id'][0])
-        group = db.session.get(ExternalCallTaskGroup, group_id)
-        assert (group.status, group.requested_count, group.message) == ('draft', 0, 'My draft')
-        markup = BeautifulSoup(request(response.location).data, 'html.parser')
-        assert [tab.get_text(strip=True) for tab in markup.select('nav[aria-label="Bulk Tasks sections"] a')] == ['Groups', 'Editor']
-        assert {option['value'] for option in markup.select('#bulk-task-type option')} == {'pcs.get_rider_profile', 'firstcycling.get_rider_profile'}
-        assert markup.select_one('button[value="queue"][disabled]')
-        assert post('queue').status_code == 302 and group.status == 'draft'
-        assert not submitted
+        assert request(first_path).status_code == 302
+        login(user)
+        choose = request(first_path, {'object_type': 'rider', 'action': 'choose_group', 'rider_ids': '1,2,1'})
+        picker = BeautifulSoup(choose.data, 'html.parser')
+        assert choose.status_code == 200 and 'Add 2 selected riders' in picker.get_text()
+        assert picker.select_one('input[name="rider_ids"]')['value'] == '1,2'
 
-        other_path = f'/n/{first.slug}/riders/bulk-tasks'
-        assert request(f'{other_path}?tab=editor&group_id={group_id}').status_code == 404
-        assert request(other_path, method='POST', data={'action': 'add', 'group_id': group_id, 'rider_ids': '1'}).status_code == 404
-        assert post('add', rider_ids='1,2,1').status_code == 302
-        assert post('add', rider_ids='2').status_code == 302
-        tasks = ExternalCallTask.query.filter_by(task_group_id=group_id).order_by(ExternalCallTask.id).all()
-        assert [(task.related_to_id, task.status) for task in tasks] == [(1, 'draft'), (2, 'draft')]
-        assert not worker.execute_task(tasks[0].id)
-        assert not worker.submit_external_group(group_id)
-        assert not submitted
+        create = {'action': 'create', 'object_type': 'rider', 'rider_ids': '1,2'}
+        first_group = request(first_path, {**create, 'name': 'Spring classics'}).location
+        page = request(first_group)
+        assert page.status_code == 200
+        markup = BeautifulSoup(page.data, 'html.parser')
+        assert not markup.select('#riders-filters-form, #data-manager-record-filter, #fetch-method, #edit-type')
+        assert markup.select_one('.riders-table')
+        assert [option['value'] for option in markup.select('#rider-view option')] == [
+            'stats', 'activity', 'attributes', 'identity',
+        ]
+        actions = markup.select('.dropdown-menu button[form="rider-selection-form"]')
+        assert [button.get_text(strip=True) for button in actions] == [
+            'Edit Attributes', 'Edit Stats', 'Fetch > All', 'Fetch > PCS', 'Fetch > FirstCycling',
+        ]
+        config = json.loads(markup.select_one('#rider-table-config').string)
+        snapshot = request(config['snapshotUrl'])
+        assert snapshot.cache_control.no_store
+        assert [row['rider_id'] for row in snapshot.json['riders']] == [1, 2]
+        assert request(first_path + '/groups/99').status_code == 404
+        assert request(second_path + '/groups/1').status_code == 404
+        second_group = request(second_path, {**create, 'name': 'Different roster'}).location
+        assert first_group.endswith('/groups/1') and second_group.endswith('/groups/1')
+        assert b'Different roster' not in request(first_group).data
+        assert b'Spring classics' not in request(second_group).data
+        assert request(first_path, {'action': 'add_to_group', 'object_type': 'race',
+                                    'group_id': 1, 'race_targets': ''}).status_code == 404
+        with monkeypatch.context() as patch:
+            patch.setattr(Namespace, 'build_connection_string', lambda self: second_engine.url)
+            assert request(first_group).status_code == 404
 
-        # A method change rebuilds every request from this namespace's riders.
-        with engine.begin() as conn:
-            conn.execute(text('UPDATE rider SET first_cycling_id=NULL WHERE id=2'))
-        assert post('save', sync_types=['firstcycling.get_rider_profile']).status_code == 302
-        assert group.sync_types == ['pcs.get_rider_profile']
-        assert {task.provider for task in ExternalCallTask.query.filter_by(task_group_id=group_id)} == {'pcs'}
-        with engine.begin() as conn:
-            conn.execute(text('UPDATE rider SET first_cycling_id=991002 WHERE id=2'))
-        assert post('save', sync_types=['firstcycling.get_rider_profile'], name='FC draft').status_code == 302
-        assert (group.sync_types, group.message) == (['firstcycling.get_rider_profile'], 'FC draft')
-        tasks = ExternalCallTask.query.filter_by(task_group_id=group_id).all()
-        assert {task.provider for task in tasks} == {'firstcycling'}
-        assert {json.loads(task.request_params_json)['rider_id'] for task in tasks} == {990001, 991002}
-        assert post('remove', rider_id=1).status_code == 302
-        assert group.requested_count == 1
-        assert post('add', rider_ids='1').status_code == 302
-        assert post('save', sync_types=['pcs.get_rider_profile', 'firstcycling.get_rider_profile']).status_code == 302
-        assert group.sync_types == ['firstcycling.get_rider_profile', 'pcs.get_rider_profile']
-        assert group.workflow_type is None and group.requested_count == 4
-        for kind in group.sync_types:
-            filtered = BeautifulSoup(request(f'{path}?sync_type={kind}').data, 'html.parser')
-            assert f'#{group_id}' in [link.get_text(strip=True) for link in filtered.select('tbody th a')]
+        data = {'action': 'fetch', 'target': ['rider:1', 'rider:2'], 'method': 'pcs.get_rider_profile',
+                'request_key': uuid4().hex}
+        login(reviewer)
+        assert request(first_group).status_code == 200
+        assert request(first_group, data).status_code == 403
+        assert request(first_group, {'action': 'batch', 'target': 'rider:1', 'list_type': 'stat'}).status_code == 403
+        login(user)
+        assert request(first_group, {**data, 'target': 'rider:3'}).status_code == 400
+        user_id = user.id
 
-        def queue_once(_):
+        def fetch_once(_):
             with app.test_client() as concurrent_client:
                 with concurrent_client.session_transaction() as session:
                     session['_user_id'] = str(user_id)
                     session['_fresh'] = True
-                return concurrent_client.post(path, data={'action': 'queue', 'group_id': group_id}).status_code
+                return concurrent_client.post(first_group, data=data).status_code
 
         with ThreadPoolExecutor(max_workers=2) as executor:
-            assert sorted(executor.map(queue_once, range(2))) == [302, 409]
-        db.session.expire_all()
-        assert submitted == [group_id] and group.status == 'queued'
-        for action in ('add', 'remove', 'save', 'queue'):
-            assert post(action, rider_ids='3', rider_id=1).status_code == 409
-        markup = BeautifulSoup(request(f'{path}?tab=editor&group_id={group_id}').data, 'html.parser')
-        assert markup.select_one('button[value="cancel"]')
-        assert not markup.select('button[value="save"], button[value="add"], button[value="remove"], button[value="queue"]')
-        assert post('cancel').status_code == 302
-        assert group.status == 'cancelled'
-        assert {task.status for task in ExternalCallTask.query.filter_by(task_group_id=group_id)} == {'cancelled'}
-        assert post('add', rider_ids='3').status_code == 409
+            assert list(executor.map(fetch_once, range(2))) == [302, 302]
+        assert len(submitted) == 1
+        run_id = submitted[0]
+        run = db.session.get(ExternalCallTaskGroup, run_id)
+        assert (run.namespace_id, run.data_manager_group_id, run.requested_count) == (first.id, 1, 2)
+        tasks = ExternalCallTask.query.filter_by(task_group_id=run_id).order_by(ExternalCallTask.id).all()
+        assert [json.loads(task.request_params_json)['rider_slug'] for task in tasks] == ['a-rider-1', 'a-rider-2']
+        assert b'Fetch running' in request(first_path).data
+        assert b'Fetch running' not in request(second_path).data
+        assert request(first_group, {'action': 'done'}).status_code == 302
+        assert b'Mark Done' in request(first_group).data
+
+        run.status = 'partial'
+        run.synced_count, run.failed_count = 1, 1
+        tasks[0].status, tasks[1].status = 'success', 'failed'
+        tasks[1].error_message = 'Profile unavailable'
+        db.session.commit()
+        markup = BeautifulSoup(request(first_group).data, 'html.parser')
+        assert markup.find('button', string='External Calls')
+        table = markup.select_one('.external-groups-table')
+        assert [cell.get_text(strip=True) for cell in table.select('thead th')] == [
+            'Group', 'Name', 'Workflow / Task type', 'Status',
+            'Requested', 'Succeeded', 'Failed', 'Origin', 'Created (UTC)',
+        ]
+        toggle = table.select_one('.external-group-toggle')
+        assert toggle.get_text(strip=True) == '(2)' and toggle['aria-expanded'] == 'false'
+        calls = table.find(id=toggle['aria-controls'])
+        assert calls.has_attr('hidden')
+        assert 'Profile unavailable' in calls.get_text()
+        assert calls.find('button', string='Retry failed requests')
+        assert not BeautifulSoup(request(second_group).data, 'html.parser').select('.external-group-toggle')
+        retry = {'action': 'retry', 'run_id': run_id, 'method': data['method'], 'request_key': uuid4().hex}
+        assert request(second_group, retry).status_code == 404
+        assert request(first_group, retry).status_code == 302
+        assert len(submitted) == 2
+        retried = ExternalCallTask.query.filter_by(task_group_id=submitted[-1]).one()
+        assert retried.related_to_id == 2
+        db.session.get(ExternalCallTaskGroup, submitted[-1]).status = 'success'
+        db.session.commit()
+        assert request(first_group, {'action': 'remove', 'target': 'rider:2'}).status_code == 302
+        assert ExternalCallTask.query.filter_by(task_group_id=run_id).count() == 2
+        assert request(first_group, {'action': 'done'}).status_code == 302
+        assert b'Spring classics' not in request(first_path).data
+        assert b'Spring classics' in request(first_path + '?status=done').data
+        assert request(first_group, data).status_code == 409
+        assert request(first_group, {'action': 'reopen'}).status_code == 302
+        fc_only = actions[-1]
+        response = request(fc_only['formaction'], {
+            'rider_ids': '1', fc_only['name']: fc_only['value'], 'request_key': uuid4().hex,
+        })
+        assert response.status_code == 302 and response.location.endswith('#data-group-runs')
+        cancelled_run = submitted[-1]
+        fc_tasks = ExternalCallTask.query.filter_by(task_group_id=cancelled_run).all()
+        assert len(fc_tasks) == 2 and {task.provider for task in fc_tasks} == {'firstcycling'}
+        cancel = {'action': 'cancel_run', 'run_id': cancelled_run}
+        assert request(second_group, cancel).status_code == 404
+        assert request(first_group, cancel).status_code == 302
+        assert db.session.get(ExternalCallTaskGroup, cancelled_run).status == 'cancelled'
+        with first_engine.connect() as conn:
+            assert conn.execute(text('SELECT target_id FROM data_manager_group_item')).scalars().all() == [1]
+        with second_engine.connect() as conn:
+            assert conn.execute(text('SELECT target_id FROM data_manager_group_item ORDER BY target_id')).scalars().all() == [1, 2]
     finally:
         db.session.rollback()
-        db.session.delete(db.session.get(User, user_id))
+        db.session.delete(user)
+        db.session.delete(reviewer)
+        db.session.commit()
+
+
+def test_data_manager_preserves_stat_review_and_fixed_batch_scope(app, namespaces, client, monkeypatch):
+    (namespace, engine), _ = namespaces
+    roles = [Role.query.filter_by(name=name).one() for name in ('stat_editor', 'stat_editor_approver')]
+    editor, reviewer = [
+        User(username=uuid4().hex, is_active=True, roles=[role]) for role in roles
+    ]
+    db.session.add_all([editor, reviewer])
+    db.session.commit()
+    with engine.begin() as conn:
+        conn.execute(text('UPDATE rider SET stat_mo=70 WHERE id=1'))
+    monkeypatch.setattr(routes, 'notify_discord_stat_list_saved', lambda *args, **kwargs: True)
+    monkeypatch.setattr(routes, 'notify_discord_stat_list_approved', lambda *args, **kwargs: True)
+    path = f'/n/{namespace.slug}'
+    index = path + '/data-manager'
+
+    def request(url, data=None):
+        with app.app_context():
+            return client.get(url) if data is None else client.post(url, data=data)
+
+    def login(user):
+        with client.session_transaction() as session:
+            session['_user_id'] = str(user.id)
+            session['_fresh'] = True
+
+    try:
+        login(editor)
+        group = request(index, {'action': 'create', 'name': 'Stat review', 'object_type': 'rider',
+                                'rider_ids': '1,2'}).location
+        response = request(group, {'action': 'batch', 'target': 'rider:1', 'list_type': 'stat'})
+        assert response.status_code == 302
+        assert response.location == path + '/data-manager/batches/1'
+        assert b'Standalone edit batches' not in request(index).data
+        markup = BeautifulSoup(request(response.location).data, 'html.parser')
+        assert markup.find('h2', string='Stat edit batch')
+        assert markup.find('a', string='← Stat review')['href'] == group + '#data-group-batches'
+        base = path + '/stats-editor/lists/1/'
+        assert request(base + 'add-rider', {'rider_id': 2}).status_code == 409
+        changes = {'changes_json': json.dumps([{'first_cycling_rider_id': 1, 'stat_name': 'mo', 'final_value': 73}])}
+        assert request(base + 'save-stat-deltas', changes).status_code == 302
+        assert request(base + 'submit-for-approval', {}).status_code == 302
+        assert b'Needs review' in request(index).data
+        assert request(base + 'approve-stat-deltas', {}).status_code == 403
+        assert request(group, {'action': 'done'}).status_code == 302
+        assert b'Mark Done' in request(group).data
+        login(reviewer)
+        assert request(base + 'approve-stat-deltas', {}).status_code == 302
+        assert b'Needs review' not in request(index).data
+        assert request(group, {'action': 'done'}).status_code == 302
+        assert b'Reopen group' in request(group).data
+        login(editor)
+        assert request(base + 'save-stat-deltas', changes).status_code == 409
+        with engine.connect() as conn:
+            assert conn.scalar(text('SELECT stat_mo FROM rider WHERE id=1')) == 73
+            assert conn.execute(text('SELECT rider_id FROM rider_list_item')).scalars().all() == [1]
+        assert request(group, {'action': 'reopen'}).status_code == 302
+        assert request(group, {'action': 'batch', 'target': 'rider:2', 'list_type': 'stat'}).status_code == 302
+        with engine.connect() as conn:
+            assert conn.execute(text('SELECT rider_list_id, rider_id FROM rider_list_item ORDER BY id')).all() == [(1, 1), (2, 2)]
+        editor.roles.append(Role.query.filter_by(name='database_editor').one())
+        db.session.commit()
+        response = request(group, {'action': 'batch', 'target': 'rider:1', 'list_type': 'attribute'})
+        assert b'Attribute edit batch' in request(response.location).data
+        proposal = {'list_id': 3, 'attribute_name': 'birth_date', 'value': '2001-01-02'}
+        assert request(path + '/attributes/rider/2/propose', proposal).status_code == 404
+        assert request(path + '/attributes/rider/1/propose', proposal).status_code == 302
+        approve = path + '/stats-editor/lists/3/approve-attributes'
+        assert request(approve, {}).status_code == 403
+        reviewer.roles.append(Role.query.filter_by(name='database_maintainer').one())
+        db.session.commit()
+        login(reviewer)
+        assert request(approve, {}).status_code == 302
+        assert b'Approved attributes' in request(group).data
+        with engine.connect() as conn:
+            assert conn.scalar(text('SELECT birth_date FROM rider WHERE id=1')) == 20010102
+    finally:
+        db.session.rollback()
+        AuditLog.query.filter(AuditLog.user_id.in_([editor.id, reviewer.id])).delete()
+        db.session.delete(editor)
+        db.session.delete(reviewer)
+        db.session.commit()
+
+
+def test_data_manager_race_groups_use_catalog_editions_and_namespace_scope(app, namespaces, client, monkeypatch):
+    (first, engine), (second, _) = namespaces
+    first_year, second_year = first.database_year, second.database_year
+    user = User(username=uuid4().hex, is_active=True, roles=[Role.query.filter_by(name='stat_editor').one()])
+    linked = FirstCyclingRace(race_id=999991, season_year=first_year, gender='Men',
+                             name='Linked race', start_date=date(2025, 6, 1))
+    external = FirstCyclingRace(race_id=999992, season_year=first_year, gender='Men',
+                               name='Provider race', start_date=date(2025, 6, 1))
+    future = FirstCyclingRace(race_id=999993, season_year=first_year, gender='Men',
+                             name='Future race', start_date=date(2099, 6, 1))
+    other = FirstCyclingRace(race_id=999991, season_year=second_year, gender='Men', name='Other edition')
+    db.session.add_all([user, linked, external, future, other])
+    db.session.commit()
+    with engine.begin() as conn:
+        conn.execute(text('INSERT INTO race (id, race_name, first_cycling_id) VALUES (1, :name, :fc), (2, :local, NULL)'),
+                     dict(name='Linked CDB race', fc=linked.race_id, local='CDB-only race'))
+    submitted = []
+    monkeypatch.setattr(routes, 'submit_external_group', submitted.append)
+    with client.session_transaction() as session:
+        session['_user_id'] = str(user.id)
+        session['_fresh'] = True
+
+    def request(url, data=None):
+        with app.app_context():
+            return client.get(url) if data is None else client.post(url, data=data)
+
+    path = f'/n/{first.slug}/data-manager'
+    try:
+        races = BeautifulSoup(request(f'/n/{first.slug}/races').data, 'html.parser')
+        assert races.select_one('.race-select[value="race:2"]:not([disabled])')
+        assert races.select_one(f'.race-select[value="firstcycling_race:{external.id}"]')['data-fetch-id'] == '999992'
+
+        create = {'action': 'create', 'object_type': 'race', 'name': 'Calendar'}
+        invalid = request(path, {**create, 'race_targets': f'firstcycling_race:{other.id}'})
+        assert invalid.status_code == 302 and '/groups/' not in invalid.location
+        group = request(path, {**create, 'race_targets': (
+            f'race:1,firstcycling_race:{linked.id},race:2,firstcycling_race:{external.id},firstcycling_race:{future.id}'
+        )}).location
+        markup = request(group).data
+        assert b'4 races' in markup and b'No FirstCycling edition' in markup and b'Race has not started' in markup
+        run = request(group, {'action': 'fetch', 'target': ['race:1', 'race:2', f'firstcycling_race:{external.id}',
+                                                          f'firstcycling_race:{future.id}'],
+                              'method': 'race_results', 'request_key': uuid4().hex})
+        assert run.status_code == 302 and len(submitted) == 1
+        tasks = ExternalCallTask.query.filter_by(task_group_id=submitted[0]).all()
+        assert {task.related_to_id for task in tasks} == {linked.id, external.id}
+        assert all(json.loads(task.request_params_json)['season_year'] == first.database_year for task in tasks)
+    finally:
+        db.session.rollback()
+        db.session.delete(user)
+        db.session.delete(external)
+        db.session.delete(future)
         db.session.commit()

@@ -1,16 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Field configuration · {{ namespace.name }}{% endblock %}
+{% block page_heading %}
+<h1>Object field configuration</h1>
+<a href="{{ url_for('web.admin_namespace_detail', namespace_id=namespace.id) }}">← {{ namespace.name }}</a>
+{% endblock %}
+
 {% block content %}
-<div class="container mt-4">
-    <a href="{{ url_for('web.admin_namespace_detail', namespace_id=namespace.id) }}">← {{ namespace.name }}</a>
-    <h1 class="h4 mt-3">Object field configuration</h1>
-    <p>Settings apply to this namespace. Field permissions are assigned to roles by resource slug.</p>
+<div class="container">
     <nav class="nav nav-tabs mb-3" aria-label="Object">
         {% for object in objects %}
         <a class="nav-link{% if object == object_name %} active{% endif %}" {% if object == object_name %}aria-current="page"{% endif %}
            href="{{ url_for('web.admin_namespace_fields', namespace_id=namespace.id, object=object) }}">{{ object|title }}</a>
         {% endfor %}
     </nav>
+    <p>Settings apply to this namespace. Field permissions are assigned to roles by resource slug.</p>
     {% if not fields %}
     <p class="text-muted">Field configuration has yet to be installed for this namespace.</p>
     {% else %}
@@ -51,7 +54,7 @@
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="object" value="{{ object_name }}">
                     <input type="hidden" name="name" value="{{ field.name }}">
-                    <button class="btn btn-sm btn-primary" aria-label="Save {{ field.name }}">Save</button>
+                    <button class="btn btn-sm btn-success" aria-label="Save {{ field.name }}">Save</button>
                 </form>
                 {% endif %}
             </td>{% endif %}

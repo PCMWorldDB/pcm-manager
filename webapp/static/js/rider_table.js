@@ -47,11 +47,13 @@
     // Release the duplicate JSON string after parsing the page snapshot.
     snapshotNode.remove();
     const table = document.querySelector('.riders-table');
+    const rowActionsTemplate = document.getElementById('rider-row-actions-template');
     const filtersForm = document.getElementById('riders-filters-form');
     const selectionForm = document.getElementById('rider-selection-form');
     const viewControl = document.getElementById('rider-view');
     const perPage = document.getElementById('per_page');
     const refresh = document.getElementById('refresh-riders');
+    const updated = document.getElementById('rider-snapshot-updated');
     const error = document.getElementById('rider-snapshot-error');
     const filterKeys = ['q', 'country', 'division', 'team', 'stat_key', 'stat_min', 'stat_max', 'identity_flag', 'activity_status'];
     const defaults = Object.fromEntries(filterKeys.map((key) => [key, '']));
@@ -59,7 +61,7 @@
     let selected = new Set();
     const limit = Number(selectionForm?.dataset.limit || 0);
     const validViews = [...viewControl.options].map((option) => option.value);
-    const validPages = [...perPage.options].map((option) => Number(option.value));
+    const validPages = [...perPage.options].map((option) => option.value);
     try {
         const saved = JSON.parse(sessionStorage.getItem(config.storageKey));
         if (saved && typeof saved === 'object') state = {...state, ...saved};
@@ -67,17 +69,14 @@
         if (Array.isArray(savedIds)) selected = new Set(savedIds.map(String).slice(0, limit));
     } catch (_) { /* The page also works without storage. */ }
     if (!validViews.includes(state.view)) state.view = validViews[0];
-    if (!validPages.includes(Number(state.per_page))) state.per_page = Number(perPage.value);
+    state.per_page = validPages.includes(String(state.per_page)) ? String(state.per_page) : perPage.value;
     state.page = Math.max(1, Number(state.page) || 1);
-    if (!filtersForm.elements.activity_status) state.activity_status = '';
     if (!config.stats.includes(state.stat_key)) state.stat_key = '';
     state.sortDirection = state.sortDirection === -1 ? -1 : 1;
     for (const key of filterKeys) {
-        const control = filtersForm.elements[key];
-        if (control) {
-            control.value = state[key] ?? '';
-            state[key] = control.value;
-        }
+        const control = filtersForm?.elements[key];
+        if (control) control.value = state[key] ?? '';
+        state[key] = control?.value || '';
     }
     viewControl.value = state.view;
     perPage.value = state.per_page;
@@ -85,9 +84,13 @@
         (character) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
     const text = (value) => escape(value == null || value === '' ? '-' : value);
     const link = (url, label, external = false) => `<a href="${escape(url)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${text(label)}</a>`;
+    const riderLabel = (rider) => rider.name || `Rider #${rider.rider_id}`;
+    const selectable = (rider) => rider.rider_id > 0 && (!rider.is_deleted || config.groupTable);
     const columns = () => {
         const base = [
-            ['name', 'Name', (r) => link(r.rider_url, r.name || `Rider #${r.rider_id}`)
+            ['name', 'Name', (r) => config.groupTable && r.is_deleted
+                ? `${text(riderLabel(r))} <span class="text-muted">(unavailable)</span>`
+                : link(r.rider_url, riderLabel(r))
                 + (r.has_pending_attribute_changes ? ` <a href="${escape(r.rider_url)}#rider-attribute-approvals" class="pending-approval" aria-label="Attributes pending approval" title="Attributes pending approval"><span aria-hidden="true">⏳</span></a>` : ''), 'col-rider text-truncate-cell'],
             ['team_name', 'Team', (r) => r.team_url ? link(r.team_url, r.team_name || `Team #${r.team_id}`) : text(r.team_name || '-'), 'col-team text-truncate-cell'],
             ['nation_name', 'Country', (r) => text(r.nation_name || '-'), 'col-country'],
@@ -134,39 +137,79 @@
         });
         document.getElementById('rider-selection-count').textContent = selected.size;
         selectionForm.elements.rider_ids.value = [...selected].join(',');
+        const selectAll = document.getElementById('group-select-all-riders');
+        if (selectAll) {
+            const count = Math.min(limit, snapshot.riders.filter(selectable).length);
+            selectAll.disabled = count === 0;
+            selectAll.checked = count > 0 && selected.size === count;
+            selectAll.indeterminate = selected.size > 0 && !selectAll.checked;
+        }
         document.querySelectorAll('button[form="rider-selection-form"], #clear-rider-selection')
             .forEach((button) => { button.disabled = selected.size === 0; });
         persist();
     }
     function pruneSelection() {
-        const eligible = new Set(snapshot.riders.filter((r) => !r.is_deleted && r.rider_id > 0).map((r) => String(r.rider_id)));
+        const eligible = new Set(snapshot.riders.filter(selectable).map((r) => String(r.rider_id)));
         selected = new Set([...selected].filter((id) => eligible.has(id)).slice(0, limit));
+    }
+    function renderRowActions(riders) {
+        if (!rowActionsTemplate) return;
+        riders.forEach((rider, index) => {
+            if (rider.rider_id <= 0 || rider.is_deleted) return;
+            const menu = rowActionsTemplate.content.cloneNode(true);
+            const group = menu.querySelector('button[name="rider_ids"]');
+            if (group) group.value = rider.rider_id;
+            const methods = rider.fetch_methods || {};
+            for (const button of menu.querySelectorAll('button[name="method"]')) {
+                if (rider.fetch_url && Object.hasOwn(methods, button.value)) button.setAttribute('formaction', rider.fetch_url);
+                else button.remove();
+            }
+            if (!menu.querySelector('.dropdown-item')) return;
+            menu.querySelector('[data-bs-toggle="dropdown"]').setAttribute('aria-label', `Actions for ${riderLabel(rider)}`);
+            table.tBodies[0].rows[index].querySelector('.rider-row-actions').append(menu);
+        });
     }
     function render() {
         const fields = columns();
         let riders = snapshot.riders.filter((r) => matches(r, state));
         if (state.sortKey) riders.sort((a, b) => compare(a, b, state.sortKey, state.sortDirection));
         const total = riders.length;
-        const pages = Math.max(1, Math.ceil(total / state.per_page));
+        const pageSize = state.per_page === 'all' ? Math.max(total, 1) : Number(state.per_page);
+        const pages = Math.max(1, Math.ceil(total / pageSize));
         state.page = Math.min(state.page, pages);
-        const start = (state.page - 1) * state.per_page;
-        riders = riders.slice(start, start + Number(state.per_page));
+        const start = (state.page - 1) * pageSize;
+        const end = Math.min(start + pageSize, total);
+        riders = riders.slice(start, end);
         table.classList.toggle('riders-table-attributes', state.view === 'attributes');
         table.querySelector('colgroup').innerHTML = (selectionForm ? '<col class="col-select">' : '')
+            + (rowActionsTemplate ? '<col class="col-rider-actions">' : '')
             + fields.map((field) => `<col class="${field[3]?.split(' ')[0] || ''}">`).join('');
-        table.tHead.innerHTML = `<tr>${selectionForm ? '<th scope="col"><span class="visually-hidden">Select</span></th>' : ''}`
-            + fields.map(([key, label, _, cls]) => `<th scope="col" class="${cls?.includes('col-stat') ? 'col-stat' : ''}" aria-sort="${state.sortKey === key ? (state.sortDirection === 1 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="btn btn-link p-0 text-reset fw-semibold text-decoration-none" data-sort="${key}">${escape(label)}</button></th>`).join('') + '</tr>';
+        const selectionHeader = config.groupTable
+            ? `<input class="form-check-input" type="checkbox" id="group-select-all-riders" aria-label="Select riders in this group (up to ${limit})">`
+            : '<span class="visually-hidden">Select</span>';
+        table.tHead.innerHTML = `<tr>${selectionForm ? `<th scope="col">${selectionHeader}</th>` : ''}`
+            + (rowActionsTemplate ? '<th scope="col"><span class="visually-hidden">Actions</span></th>' : '')
+            + fields.map(([key, label, _, cls]) => `<th scope="col" class="${cls?.includes('col-stat') ? 'col-stat' : ''}" aria-sort="${state.sortKey === key ? (state.sortDirection === 1 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="btn btn-link p-0 text-reset fw-semibold text-decoration-none" data-sort="${key}">${escape(label)}</button></th>`).join('')
+            + '</tr>';
         table.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((node) => globalThis.bootstrap?.Tooltip.getInstance(node)?.dispose());
-        table.tBodies[0].innerHTML = riders.map((rider) => `<tr>${selectionForm ? `<td class="rider-selection-cell"><input class="form-check-input rider-select" type="checkbox" value="${rider.rider_id}" aria-label="Select ${escape(rider.name || `Rider #${rider.rider_id}`)}"${rider.is_deleted || rider.rider_id <= 0 ? ' disabled' : ''}></td>` : ''}`
+        table.querySelectorAll('.rider-row-actions [data-bs-toggle="dropdown"]').forEach((node) => {
+            const dropdown = globalThis.bootstrap?.Dropdown?.getInstance(node);
+            dropdown?.hide();
+            dropdown?.dispose();
+        });
+        table.tBodies[0].innerHTML = riders.map((rider) => `<tr>${selectionForm ? `<td class="rider-selection-cell"><input class="form-check-input rider-select" type="checkbox" value="${rider.rider_id}" aria-label="Select ${escape(riderLabel(rider))}"${selectable(rider) ? '' : ' disabled'}></td>` : ''}`
+            + (rowActionsTemplate ? '<td class="rider-row-actions"></td>' : '')
             + fields.map(([key, _, display, cls]) => {
                 const value = rider[key];
                 let range = '';
                 if (key.startsWith('stat_') && value != null) range = ` range-${value <= 65 ? 'low' : value <= 69 ? 'decent' : value <= 73 ? 'good' : value <= 77 ? 'very-good' : value <= 81 ? 'excellent' : 'elite'}`;
                 return `<td class="${cls || ''}${range}${key === 'name' && rider.has_pending_attribute_changes ? ' has-pending-attributes' : ''}">${display ? display(rider) : text(value)}</td>`;
             }).join('') + '</tr>').join('');
-        document.getElementById('rider-table-title').textContent = `Riders (${total})`;
+        renderRowActions(riders);
+        const title = document.getElementById('rider-table-title');
+        if (title) title.textContent = `Riders (${total})`;
         document.getElementById('rider-result-start').textContent = total ? start + 1 : 0;
-        document.getElementById('rider-result-end').textContent = Math.min(start + Number(state.per_page), total);
+        document.getElementById('rider-result-end').textContent = end;
         document.getElementById('rider-result-total').textContent = total;
         document.getElementById('riders-empty').hidden = total !== 0;
         const nav = document.getElementById('rider-pagination');
@@ -181,7 +224,7 @@
             last = page;
         }
         nav.innerHTML = `<ul class="pagination mb-0 flex-wrap">${pagination}${pageButton('Next', state.page + 1, state.page === pages)}</ul>`;
-        document.getElementById('rider-snapshot-updated').textContent = `Updated ${new Date(snapshot.updated_at).toLocaleTimeString()}`;
+        if (updated) updated.textContent = `Updated ${new Date(snapshot.updated_at).toLocaleTimeString()}`;
         updateSelection();
         persist();
     }
@@ -192,14 +235,17 @@
             ? 'Maximum must be at least the minimum.' : '');
         if (!filtersForm.reportValidity()) return;
         for (const key of filterKeys) state[key] = filtersForm.elements[key]?.value.trim() || '';
-        state.per_page = Number(perPage.value);
         state.page = 1;
         render();
     }
-    filtersForm.addEventListener('submit', (event) => { event.preventDefault(); applyFilters(); });
-    filtersForm.addEventListener('input', applyFilters);
-    filtersForm.addEventListener('change', applyFilters);
-    perPage.addEventListener('change', applyFilters);
+    filtersForm?.addEventListener('submit', (event) => { event.preventDefault(); applyFilters(); });
+    filtersForm?.addEventListener('input', applyFilters);
+    filtersForm?.addEventListener('change', applyFilters);
+    perPage.addEventListener('change', () => {
+        state.per_page = perPage.value;
+        state.page = 1;
+        render();
+    });
     viewControl.addEventListener('change', () => { state.view = viewControl.value; render(); });
     function stepView(direction) {
         const index = (validViews.indexOf(state.view) + direction + validViews.length) % validViews.length;
@@ -208,7 +254,7 @@
     }
     document.getElementById('previous-rider-view').addEventListener('click', () => stepView(-1));
     document.getElementById('next-rider-view').addEventListener('click', () => stepView(1));
-    document.getElementById('reset-riders-filters').addEventListener('click', () => {
+    document.getElementById('reset-riders-filters')?.addEventListener('click', () => {
         for (const key of filterKeys) if (filtersForm.elements[key]) filtersForm.elements[key].value = '';
         applyFilters();
     });
@@ -232,6 +278,13 @@
         });
         selectionForm.addEventListener('change', (event) => {
             const box = event.target;
+            if (box.id === 'group-select-all-riders') {
+                selected = box.checked
+                    ? new Set(snapshot.riders.filter(selectable).slice(0, limit).map((rider) => String(rider.rider_id)))
+                    : new Set();
+                updateSelection();
+                return;
+            }
             if (!box.matches('.rider-select') || box.disabled) return;
             if (!box.checked) selected.delete(box.value);
             else if (selected.size < limit) selected.add(box.value);
@@ -255,7 +308,8 @@
             if (next.namespace_id !== config.namespaceId || !Array.isArray(next.riders)) throw new Error('Invalid roster');
             snapshot = next;
             for (const [name, options] of [['country', next.countries], ['division', next.divisions]]) {
-                const select = filtersForm.elements[name];
+                const select = filtersForm?.elements[name];
+                if (!select) continue;
                 select.innerHTML = `<option value="">All ${name === 'country' ? 'countries' : 'divisions'}</option>`
                     + options.map((option) => `<option value="${escape(option.value)}">${escape(option.label)}</option>`).join('');
                 select.value = state[name];

@@ -2,7 +2,6 @@
 import json
 import os
 import sqlite3
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -81,7 +80,7 @@ def field_form(name='birth_date', **overrides):
                 is_require_approval='1', **overrides)
 
 
-def test_defaults_and_manual_upgrade_are_idempotent(app, field_namespaces):
+def test_seeding_field_defaults_preserves_existing_settings(field_namespaces):
     _, engines = field_namespaces
     engine = engines[0]
     with engine.begin() as conn:
@@ -93,14 +92,6 @@ def test_defaults_and_manual_upgrade_are_idempotent(app, field_namespaces):
         conn.execute(text("UPDATE field_level_configuration SET is_editable=FALSE WHERE object='rider' AND name='stat_mo'"))
         config.seed_fields(conn, 'PCM2026')
         assert not config.stored_fields(conn)[('rider', 'stat_mo')]['is_editable']
-        conn.execute(text('DROP TABLE field_level_configuration'))
-        conn.execute(text('ALTER TABLE stat_changes DROP COLUMN is_applied_immediately'))
-        migration = (Path(__file__).parents[1] / 'migrations/field_level_configuration_namespace.sql').read_text()
-        # Exercise the operator script against an isolated namespace, including a second execution.
-        conn.exec_driver_sql(migration)
-    with engine.begin() as conn:
-        conn.exec_driver_sql(migration)
-        config.seed_fields(conn, 'PCM2026')
         assert config.stored_fields(conn)[('rider', 'birth_date')]['is_require_approval']
 
 
@@ -423,7 +414,6 @@ def test_database_editor_attribute_lists_use_field_permissions(app, client, fiel
     ns, engines = field_namespaces[0][0], field_namespaces[1]
     login(app, client, 'database_editor')
     base = f"/n/{ns['slug']}"
-    assert client.get(base + '/riders/bulk-editor/new?list_type=attribute').status_code == 200
     assert client.post(base + '/stats-editor/lists/create', data={
         'list_name': 'Fields', 'list_type': 'attribute', 'rider_id': '1',
     }).status_code == 302
@@ -431,7 +421,7 @@ def test_database_editor_attribute_lists_use_field_permissions(app, client, fiel
     assert client.post(base + '/attributes/rider/1/propose', data={
         'list_id': '1', 'attribute_name': 'birth_date', 'value': '2001-02-03',
     }).status_code == 302
-    assert client.get(base + '/stats-editor/lists/1').status_code == 200
+    assert client.get(base + '/data-manager/batches/1').status_code == 200
     assert client.post(base + '/stats-editor/lists/create', data={
         'list_name': 'Stats', 'list_type': 'stat', 'rider_id': '1',
     }).status_code == 403

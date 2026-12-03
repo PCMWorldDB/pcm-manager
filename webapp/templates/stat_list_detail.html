@@ -1,5 +1,19 @@
 {% extends "rider_detail.html" if profile_context else "base.html" %}
 {% from '_attribute_editor.html' import attribute_value with context %}
+{% from '_stat_value.html' import rider_stat_table %}
+
+{% macro stat_edit_cell(row, stat_key, label_id=none) %}
+    {% set stat_value = (row.stats or {}).get(stat_key) %}
+    {% set original_stat_value = (row.original_stats or {}).get(stat_key, stat_value) %}
+    <td class="stat-cell stat-value{% if not label_id %} stat-col{% endif %}" data-stat-value="{{ stat_value }}"{% if label_id %} headers="{{ label_id }}"{% endif %}>
+        {% if stat_value is not none %}
+        <div class="stat-input-row">
+            <span class="delta-display" data-rider-id="{{ row.rider_id }}" data-stat-name="{{ stat_key }}" style="visibility: hidden;">+0</span>
+            <input type="{{ 'number' if can_update_stats else 'text' }}" class="form-control stat-input" data-rider-id="{{ row.rider_id }}" data-stat-name="{{ stat_key }}" data-original-value="{{ original_stat_value if original_stat_value is not none else stat_value }}" data-saved-value="{{ stat_value }}" value="{{ stat_value }}" min="50" max="85" step="1" {% if label_id %}aria-labelledby="{{ label_id }}"{% endif %} {% if not can_update_stats or ('stat_' ~ stat_key) not in editable_rider_fields or stat_key in row.get('locked_stats', ()) %}disabled title="Editing locked"{% endif %}>
+        </div>
+        {% else %}-{% endif %}
+    </td>
+{% endmacro %}
 
 {% block title %}{{ 'Rider Detail' if profile_context else ('Attribute List' if is_attribute_list else 'Stat List') }} - WDB{% endblock %}
 
@@ -7,15 +21,6 @@
 {{ super() }}
 body > .container {
     max-width: 1760px;
-}
-.panel-card {
-    background: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    margin-bottom: 20px;
-}
-.panel-card .card-body {
-    padding: 20px;
 }
 .table-wrapper {
     overflow-x: auto;
@@ -96,6 +101,34 @@ body > .container {
     background-color: #ffffff;
     position: relative;
 }
+.rider-stat-table .stat-input-row {
+    width: max-content;
+}
+.rider-stat-table .stat-input-row .stat-input {
+    flex-basis: 1.875rem;
+    width: 1.875rem;
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+.rider-stat-table .stat-step-controls {
+    flex-basis: auto;
+}
+.rider-stat-table .stat-step-controls button {
+    width: 2.5rem;
+    height: 1.125rem;
+    font-size: 0.875rem;
+    line-height: 1;
+}
+.rider-stat-table .stat-input-row:not(:is(:hover, :focus-within)) {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+.rider-stat-table .stat-input-row:not(:is(:hover, :focus-within))::after,
+.rider-stat-table .stat-input-row:not(:is(:hover, :focus-within)) .stat-step-controls {
+    visibility: hidden;
+}
 .stat-input-row.has-stat-delta {
     border-color: #f5f500;
     box-shadow: inset 0 0 0 2px #f5f500;
@@ -118,26 +151,6 @@ body > .container {
     background: transparent;
     order: 2;
 }
-body.dark-mode .panel-card {
-    background: #2d3748;
-    box-shadow: none;
-    border: 1px solid #4a5568;
-}
-body.dark-mode .table {
-    --bs-table-bg: #111827;
-    --bs-table-striped-bg: #1f2937;
-    --bs-table-hover-bg: #243041;
-    --bs-table-border-color: #4b5563;
-}
-body.dark-mode .table td,
-body.dark-mode .table tbody tr,
-body.dark-mode .table thead th {
-    background-color: #111827;
-    color: #f9fafb;
-}
-body.dark-mode .table a {
-    color: #f9fafb;
-}
 body.dark-mode .stat-input-row {
     background-color: #111827;
     border-color: #4b5563;
@@ -147,23 +160,24 @@ body.dark-mode .stat-input-row.has-stat-delta {
     box-shadow: inset 0 0 0 2px #fbbf24;
 }
 
-/* Dark mode for new bordered sections */
-body.dark-mode .panel-card .border.bg-light {
-    background-color: #232a36 !important;
-    border-color: #4b5563 !important;
-}
-body.dark-mode .panel-card .border.bg-light h6,
-body.dark-mode .panel-card .border.bg-light label,
-body.dark-mode .panel-card .border.bg-light {
-    color: #f9fafb !important;
-}
 {% endblock %}
 
 
+{% block page_heading %}
+{% if profile_context %}{{ super() }}{% else %}
+<h2>{{ 'Attribute' if is_attribute_list else 'Stat' }} edit batch</h2>
+{% endif %}
+{% endblock %}
+
 {% block content %}
+
 {% if profile_context %}{{ super() }}{% endif %}
 {% if not profile_context %}
-{% set bulk_tab = 'editor' %}{% include '_bulk_editor_tabs.html' %}
+{% if data_group %}
+<a href="{{ url_for('web.data_manager_group', group_id=data_group.id, _anchor='data-group-batches') }}" class="d-inline-block mb-3">← {{ data_group.name }}</a>
+{% else %}
+<a href="{{ url_for('web.data_manager_index') }}" class="d-inline-block mb-3">← Data Manager</a>
+{% endif %}
 {% if list_is_approved %}<div class="alert alert-info">This list is approved and read-only.</div>{% endif %}
 {% include '_bulk_list_attributes.html' %}
 {% if can_manage_list %}
@@ -173,24 +187,23 @@ body.dark-mode .panel-card .border.bg-light {
 {% endif %}
 {% if not profile_context %}
 {% block rider_stats_section %}
+{% if profile_context and not (can_update_stats or can_approve_stats) %}
+<h3 class="h5 mb-3 rider-section-title" id="rider-stats-title">Stats</h3>
+{{ super() }}
+{% else %}
 {% if profile_context %}
-<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-<h3 class="h5 mb-0" id="rider-stats-title">Stats</h3>
-<div class="d-flex flex-nowrap align-items-center gap-2">
-{% if can_update_stats or can_approve_stats %}<button type="button" class="btn btn-outline-primary btn-sm" id="rider-stats-toggle" aria-label="Edit Rider Stats" aria-expanded="false" aria-controls="rider-stats-editor">Edit</button>{% endif %}
-
-
-</div>
-</div>
-<div id="rider-stats-view">{{ super() }}</div>
-<div id="rider-stats-editor" hidden>
+<div id="rider-stats-editor">
 {% endif %}
 <!-- Main List Editor Section -->
 <div class="{% if not profile_context %}panel-card card mb-4{% endif %}">
     <div class="{{ 'p-0' if profile_context else 'card-body' }}">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            {% if not profile_context %}<h4 class="mb-0">Rider List</h4>{% endif %}
-            <div class="d-flex align-items-center gap-2 ms-auto">
+        <div class="d-flex justify-content-between align-items-center mb-3{% if profile_context %} flex-wrap gap-2 rider-section-title{% endif %}">
+            {% if profile_context %}
+            <h3 class="h5 mb-0" id="rider-stats-title">Stats</h3>
+            {% else %}
+            <h4 class="mb-0">{{ 'Selected riders' if data_group else 'Rider List' }}</h4>
+            {% endif %}
+            <div class="d-flex align-items-center gap-2 ms-auto{% if profile_context %} flex-wrap justify-content-end{% endif %}">
                 {% if profile_context %}
                 {% if scope_delta_status.unapproved_changes %}
                 <span class="badge bg-warning text-dark">{{ 'Submitted for Approval' if is_submitted_for_approval else 'Saved' }}</span>
@@ -205,12 +218,12 @@ body.dark-mode .panel-card .border.bg-light {
                     <button type="submit" class="btn btn-success" {% if not can_approve_attribute_list %}disabled{% endif %}>Approve List</button>
                 </form>
                 {% endif %}
-                {% else %}<span class="text-muted" id="save-stat-delta-hint">No changes yet.</span>{% endif %}
+                {% elif not profile_context %}<span class="text-muted" id="save-stat-delta-hint">No changes yet.</span>{% endif %}
                 {% if can_update_stats %}
-                <form method="post" action="{{ (url_for('web.rider_stats_action', rider_id=profile_context.rider.cyclist_id, action='save') if profile_context else url_for('web.stats_editor_save_list_stat_deltas', list_id=stat_list.id)) }}" id="stat-delta-form" class="mb-0">
+                <form method="post" action="{{ (url_for('web.rider_stats_action', rider_id=profile_context.rider.cyclist_id, action='save') if profile_context else url_for('web.stats_editor_save_list_stat_deltas', list_id=stat_list.id)) }}" id="stat-delta-form" class="mb-0"{% if profile_context %} data-show-on-change hidden{% endif %}>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="changes_json" id="stat-delta-changes-json" value="">
-                    <button type="submit" class="btn btn-primary" id="save-stat-delta-btn" disabled>{{ 'Save & Submit' if profile_context else 'Save' }}</button>
+                    <button type="submit" class="btn btn-success" id="save-stat-delta-btn" disabled>{{ 'Save & Submit' if profile_context else 'Save' }}</button>
                 </form>
                 {% if not profile_context %}
                 <form method="post" action="{{ url_for('web.stats_editor_submit_list_for_approval', list_id=stat_list.id) }}" class="mb-0">
@@ -219,7 +232,7 @@ body.dark-mode .panel-card .border.bg-light {
                 </form>
                 {% endif %}
                 {% endif %}
-                {% if can_approve_stats %}
+                {% if can_approve_stats and (not profile_context or scope_delta_status.unapproved_changes) %}
                 <form method="post" action="{{ (url_for('web.rider_stats_action', rider_id=profile_context.rider.cyclist_id, action='approve') if profile_context else url_for('web.stats_editor_approve_list_stat_deltas', list_id=stat_list.id)) }}" class="mb-0">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button
@@ -268,7 +281,7 @@ body.dark-mode .panel-card .border.bg-light {
                                 </button>
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-outline-primary conflict-resolution-btn ms-1"
+                                    class="btn btn-sm btn-outline-secondary conflict-resolution-btn ms-1"
                                     data-rider-id="{{ conflict.rider_id }}"
                                     data-stat-name="{{ conflict.stat_code }}"
                                     data-resolution="your_edit"
@@ -284,8 +297,12 @@ body.dark-mode .panel-card .border.bg-light {
         </div>
         {% endif %}
 
-        <div class="mb-4 border rounded p-3 bg-light">
-            {% if rows %}
+        <div{% if not profile_context %} class="mb-4"{% endif %}>
+            {% if profile_context and rows %}
+            {% call(stat_key, label_id) rider_stat_table(stat_fields, 'rider-stat-edit') %}
+                {{ stat_edit_cell(rows[0], stat_key, label_id) }}
+            {% endcall %}
+            {% elif rows %}
             <div class="table-wrapper mb-3">
                 <table class="table table-sm table-striped align-middle mb-0">
                     <thead>
@@ -308,15 +325,13 @@ body.dark-mode .panel-card .border.bg-light {
                     </thead>
                     <tbody>
                         {% for row in rows %}
-                        {% set stat_values = row.stats if row.stats else {} %}
-                        {% set original_stat_values = row.original_stats if row.original_stats else {} %}
                         <tr>
                             {% if not profile_context and can_manage_list %}<td>
                                 <form method="post" action="{{ url_for('web.stats_editor_toggle_list_rider', list_id=stat_list.id) }}" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <input type="hidden" name="rider_id" value="{{ row.rider_id }}">
                                     <input type="hidden" name="is_checked" value="0">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger">X</button>
+                                    <button type="submit" class="btn btn-sm btn-danger" aria-label="Remove {{ row.rider_name }}">X</button>
                                 </form>
                             </td>{% endif %}
                             {% if not profile_context %}
@@ -346,16 +361,7 @@ body.dark-mode .panel-card .border.bg-light {
                             {% endfor %}
                             {% else %}
                             {% for stat_key in stat_fields %}
-                            {% set stat_value = stat_values[stat_key] if stat_values and stat_key in stat_values else none %}
-                            {% set original_stat_value = original_stat_values[stat_key] if original_stat_values and stat_key in original_stat_values else stat_value %}
-                            <td class="stat-cell stat-col stat-value" data-stat-value="{{ stat_value }}">
-                                {% if stat_value is not none %}
-                                <div class="stat-input-row">
-                                    <span class="delta-display" data-rider-id="{{ row.rider_id }}" data-stat-name="{{ stat_key }}" style="visibility: hidden;">+0</span>
-                                    <input type="{{ 'number' if can_update_stats else 'text' }}" class="form-control stat-input" data-rider-id="{{ row.rider_id }}" data-stat-name="{{ stat_key }}" data-original-value="{{ original_stat_value if original_stat_value is not none else stat_value }}" data-saved-value="{{ stat_value }}" value="{{ stat_value }}" min="50" max="85" step="1" {% if not can_update_stats or ('stat_' ~ stat_key) not in editable_rider_fields or stat_key in row.get('locked_stats', ()) %}disabled title="Editing locked"{% endif %}>
-                                </div>
-                                {% else %}-{% endif %}
-                            </td>
+                            {{ stat_edit_cell(row, stat_key) }}
                             {% endfor %}
                             {% endif %}
                         </tr>
@@ -372,29 +378,12 @@ body.dark-mode .panel-card .border.bg-light {
 
 
 {% if profile_context %}</div>{% endif %}
+{% endif %}
 {% endblock %}
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if profile_context %}
-<script>
-(function () {
-    const toggle = document.getElementById('rider-stats-toggle');
-    if (!toggle) return;
-    const view = document.getElementById('rider-stats-view');
-    const editor = document.getElementById('rider-stats-editor');
-    toggle.addEventListener('click', function () {
-        const editing = editor.hidden;
-        editor.hidden = !editing;
-        view.hidden = editing;
-        toggle.textContent = editing ? 'View' : 'Edit';
-        toggle.setAttribute('aria-expanded', String(editing));
-        toggle.setAttribute('aria-label', editing ? 'View Rider Stats' : 'Edit Rider Stats');
-    });
-})();
-</script>
-{% endif %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/stat_input_controls.css', v=4) }}">
 <script src="{{ url_for('static', filename='js/stat_input_controls.js') }}"></script>
 <script>
@@ -486,14 +475,19 @@ body.dark-mode .panel-card .border.bg-light {
         changesInput.value = JSON.stringify(changes);
         const hasChanges = changes.length > 0;
         saveButton.disabled = !canUpdateStats || !hasChanges;
+        if (form?.hasAttribute('data-show-on-change')) {
+            form.hidden = saveButton.disabled;
+        }
         if (!canUpdateStats) {
             saveButton.title = 'Save locked';
         } else {
             saveButton.removeAttribute('title');
         }
-        hint.textContent = !canUpdateStats
-            ? 'No edit permission.'
-            : (hasChanges ? `${changes.length} pending change(s).` : 'No changes yet.');
+        if (hint) {
+            hint.textContent = !canUpdateStats
+                ? 'No edit permission.'
+                : (hasChanges ? `${changes.length} pending change(s).` : 'No changes yet.');
+        }
     }
 
     document.querySelectorAll('.stat-input[data-rider-id]').forEach(function (inputElement) {
